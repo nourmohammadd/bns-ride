@@ -2,6 +2,8 @@ package com.bns.bnsride.model;
 
 import jakarta.persistence.*;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "users")
 public class User {
@@ -26,6 +28,12 @@ public class User {
 
     private boolean verified = false;
 
+    private String verificationCodeHash;
+
+    private LocalDateTime verificationExpiresAt;
+
+    private int verificationAttempts = 0;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -46,4 +54,13 @@ public class User {
 
     public boolean isVerified() { return verified; }
     public void setVerified(boolean verified) { this.verified = verified; }
+
+    public String getVerificationCodeHash() { return verificationCodeHash; }
+    public void setVerificationCodeHash(String verificationCodeHash) { this.verificationCodeHash = verificationCodeHash; }
+
+    public LocalDateTime getVerificationExpiresAt() { return verificationExpiresAt; }
+    public void setVerificationExpiresAt(LocalDateTime verificationExpiresAt) { this.verificationExpiresAt = verificationExpiresAt; }
+
+    public int getVerificationAttempts() { return verificationAttempts; }
+    public void setVerificationAttempts(int verificationAttempts) { this.verificationAttempts = verificationAttempts; }
 }

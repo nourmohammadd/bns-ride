@@ -1,10 +1,13 @@
 package com.bns.bnsride.controller;
 
+import com.bns.bnsride.dto.EmailRequest;
 import com.bns.bnsride.dto.LoginRequest;
 import com.bns.bnsride.dto.RegisterRequest;
+import com.bns.bnsride.dto.VerifyRequest;
 import com.bns.bnsride.model.User;
 import com.bns.bnsride.repository.UserRepository;
 import com.bns.bnsride.security.JwtService;
+import com.bns.bnsride.service.EmailService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -13,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,16 +29,34 @@ public class AuthController {
     private static final List<String> UNIVERSITY_DOMAINS =
             List.of("@student.birzeit.edu", "@stbzu.birzeit.edu");
 
+    private static final int CODE_VALID_MINUTES = 10;
+    private static final int MAX_ATTEMPTS = 5;
+    private static final int RESEND_COOLDOWN_SECONDS = 60;
+
+    private final SecureRandom secureRandom = new SecureRandom();
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final EmailService emailService;
 
     public AuthController(UserRepository userRepository,
                           PasswordEncoder passwordEncoder,
-                          JwtService jwtService) {
+                          JwtService jwtService,
+                          EmailService emailService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.emailService = emailService;
+    }
+
+    private void issueCode(User user) {
+        String code = String.format("%06d", secureRandom.nextInt(1_000_000));
+        user.setVerificationCodeHash(passwordEncoder.encode(code));
+        user.setVerificationExpiresAt(LocalDateTime.now().plusMinutes(CODE_VALID_MINUTES));
+        user.setVerificationAttempts(0);
+        userRepository.save(user);
+        emailService.sendVerificationCode(user.getUniversityEmail(), code);
     }
 
     @PostMapping("/register")
@@ -73,10 +96,91 @@ public class AuthController {
         user.setVerified(false);
         userRepository.save(user);
 
+        issueCode(user);
+
         return ResponseEntity.ok(Map.of(
-                "message", "Registered successfully",
+                "message", "Registered. A verification code was sent to your university email",
                 "id", user.getId()
         ));
+    }
+
+    @PostMapping("/verify")
+    public ResponseEntity<Map<String, Object>> verify(@RequestBody VerifyRequest req) {
+
+        if (req.getUniversityEmail() == null || req.getCode() == null) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Email and code are required"));
+        }
+
+        String email = req.getUniversityEmail().trim().toLowerCase();
+        Optional<User> found = userRepository.findByUniversityEmail(email);
+
+        if (found.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Invalid code"));
+        }
+
+        User user = found.get();
+
+        if (user.isVerified()) {
+            return ResponseEntity.ok(Map.of("message", "Email already verified"));
+        }
+
+        if (user.getVerificationCodeHash() == null
+                || user.getVerificationExpiresAt() == null
+                || LocalDateTime.now().isAfter(user.getVerificationExpiresAt())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Code expired, request a new one"));
+        }
+
+        if (user.getVerificationAttempts() >= MAX_ATTEMPTS) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of("error", "Too many attempts, request a new code"));
+        }
+
+        user.setVerificationAttempts(user.getVerificationAttempts() + 1);
+
+        if (!passwordEncoder.matches(req.getCode().trim(), user.getVerificationCodeHash())) {
+            userRepository.save(user);
+            return ResponseEntity.badRequest().body(Map.of("error", "Invalid code"));
+        }
+
+        user.setVerified(true);
+        user.setVerificationCodeHash(null);
+        user.setVerificationExpiresAt(null);
+        user.setVerificationAttempts(0);
+        userRepository.save(user);
+
+        return ResponseEntity.ok(Map.of("message", "Email verified successfully"));
+    }
+
+    @PostMapping("/resend")
+    public ResponseEntity<Map<String, Object>> resend(@RequestBody EmailRequest req) {
+
+        if (req.getUniversityEmail() == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Email is required"));
+        }
+
+        String email = req.getUniversityEmail().trim().toLowerCase();
+        Optional<User> found = userRepository.findByUniversityEmail(email);
+
+        String genericReply = "If the account exists and is not verified, a new code was sent";
+
+        if (found.isEmpty() || found.get().isVerified()) {
+            return ResponseEntity.ok(Map.of("message", genericReply));
+        }
+
+        User user = found.get();
+
+        if (user.getVerificationExpiresAt() != null) {
+            LocalDateTime sentAt = user.getVerificationExpiresAt().minusMinutes(CODE_VALID_MINUTES);
+            if (LocalDateTime.now().isBefore(sentAt.plusSeconds(RESEND_COOLDOWN_SECONDS))) {
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                        .body(Map.of("error", "Please wait a minute before requesting another code"));
+            }
+        }
+
+        issueCode(user);
+        return ResponseEntity.ok(Map.of("message", genericReply));
     }
 
     @PostMapping("/login")
@@ -96,6 +200,12 @@ public class AuthController {
         }
 
         User user = found.get();
+
+        if (!user.isVerified()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Email not verified", "code", "EMAIL_NOT_VERIFIED"));
+        }
+
         String token = jwtService.generateToken(user.getId(), user.getUniversityEmail(), user.getRole());
 
         return ResponseEntity.ok(Map.of(
