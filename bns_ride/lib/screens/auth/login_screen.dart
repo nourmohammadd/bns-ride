@@ -9,6 +9,7 @@ import '../../services/api_service.dart';
 import '../home/home_screen.dart';
 import 'register_screen.dart';
 import 'verify_screen.dart';
+import '../../services/session_service.dart';
 
 class LoginScreen extends StatefulWidget {
   final String? initialEmail;
@@ -55,6 +56,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       final data = await ApiService.login(email, password);
+      await SessionService.save(
+        token: data['token'] as String,
+        fullName: data['fullName'] as String,
+        role: data['role'] as String,
+      );
       if (!mounted) return;
       Navigator.pushReplacement(
         context,

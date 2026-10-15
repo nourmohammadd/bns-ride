@@ -1,43 +1,79 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../models/trip.dart';
+import 'session_service.dart';
 
 class ApiException implements Exception {
   final String message;
   final String? code;
-  ApiException(this.message, {this.code});
+  final int? statusCode;
+  ApiException(this.message, {this.code, this.statusCode});
 }
 
 class ApiService {
   // 10.0.2.2 = your computer, as seen from the Android emulator
   static const String baseUrl = 'http://10.0.2.2:8081/api';
 
-  static Future<Map<String, dynamic>> _post(
-    String path,
-    Map<String, dynamic> body,
-  ) async {
-    final response = await http
-        .post(
-          Uri.parse('$baseUrl$path'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode(body),
-        )
-        .timeout(const Duration(seconds: 15));
+  static Map<String, String> _headers({bool auth = false}) {
+    final headers = {'Content-Type': 'application/json'};
+    final token = SessionService.current?.token;
+    if (auth && token != null) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+    return headers;
+  }
 
-    Map<String, dynamic> data = {};
+  static dynamic _handle(http.Response response) {
+    dynamic decoded;
     try {
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      if (decoded is Map<String, dynamic>) data = decoded;
+      decoded = jsonDecode(utf8.decode(response.bodyBytes));
     } catch (_) {}
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      return data;
+      return decoded ?? {};
     }
-    throw ApiException(
-      data['error']?.toString() ??
-          'Something went wrong (${response.statusCode})',
-      code: data['code']?.toString(),
-    );
+
+    String message = 'Something went wrong (${response.statusCode})';
+    String? code;
+    if (decoded is Map<String, dynamic>) {
+      message = decoded['error']?.toString() ?? message;
+      code = decoded['code']?.toString();
+    } else if (response.statusCode == 401) {
+      message = 'Your session expired, please log in again';
+    } else if (response.statusCode == 403) {
+      message = 'You do not have permission to do that';
+    }
+    throw ApiException(message, code: code, statusCode: response.statusCode);
   }
+
+  static Future<Map<String, dynamic>> _post(
+    String path,
+    Map<String, dynamic> body, {
+    bool auth = false,
+  }) async {
+    final response = await http
+        .post(
+          Uri.parse('$baseUrl$path'),
+          headers: _headers(auth: auth),
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 15));
+    final data = _handle(response);
+    return data is Map<String, dynamic> ? data : {};
+  }
+
+  static Future<List<dynamic>> _getList(
+    String path, {
+    bool auth = false,
+  }) async {
+    final response = await http
+        .get(Uri.parse('$baseUrl$path'), headers: _headers(auth: auth))
+        .timeout(const Duration(seconds: 15));
+    final data = _handle(response);
+    return data is List ? data : [];
+  }
+
+  // ---------- auth ----------
 
   static Future<Map<String, dynamic>> login(String email, String password) {
     return _post('/auth/login', {
@@ -68,5 +104,28 @@ class ApiService {
 
   static Future<Map<String, dynamic>> resend(String email) {
     return _post('/auth/resend', {'universityEmail': email});
+  }
+
+  // ---------- trips ----------
+
+  static Future<Map<String, dynamic>> createTrip({
+    required String fromLocation,
+    required String toLocation,
+    required String departureTime,
+    required int seats,
+    required bool femaleOnly,
+  }) {
+    return _post('/trips', {
+      'fromLocation': fromLocation,
+      'toLocation': toLocation,
+      'departureTime': departureTime,
+      'seats': seats,
+      'femaleOnly': femaleOnly,
+    }, auth: true);
+  }
+
+  static Future<List<Trip>> myTrips() async {
+    final list = await _getList('/trips/mine', auth: true);
+    return list.map((e) => Trip.fromJson(e as Map<String, dynamic>)).toList();
   }
 }

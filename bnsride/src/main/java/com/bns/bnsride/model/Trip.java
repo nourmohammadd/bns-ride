@@ -1,0 +1,63 @@
+package com.bns.bnsride.model;
+
+import jakarta.persistence.*;
+
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "trips")
+public class Trip {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "driver_id")
+    private User driver;
+
+    @Column(nullable = false)
+    private String fromLocation;
+
+    @Column(nullable = false)
+    private String toLocation;
+
+    @Column(nullable = false)
+    private LocalDateTime departureTime;
+
+    private int totalSeats;
+
+    private int availableSeats;
+
+    private boolean femaleOnly;
+
+    @Column(nullable = false)
+    private String status = "OPEN";
+
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    public User getDriver() { return driver; }
+    public void setDriver(User driver) { this.driver = driver; }
+
+    public String getFromLocation() { return fromLocation; }
+    public void setFromLocation(String fromLocation) { this.fromLocation = fromLocation; }
+
+    public String getToLocation() { return toLocation; }
+    public void setToLocation(String toLocation) { this.toLocation = toLocation; }
+
+    public LocalDateTime getDepartureTime() { return departureTime; }
+    public void setDepartureTime(LocalDateTime departureTime) { this.departureTime = departureTime; }
+
+    public int getTotalSeats() { return totalSeats; }
+    public void setTotalSeats(int totalSeats) { this.totalSeats = totalSeats; }
+
+    public int getAvailableSeats() { return availableSeats; }
+    public void setAvailableSeats(int availableSeats) { this.availableSeats = availableSeats; }
+
+    public boolean isFemaleOnly() { return femaleOnly; }
+    public void setFemaleOnly(boolean femaleOnly) { this.femaleOnly = femaleOnly; }
+
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+}
