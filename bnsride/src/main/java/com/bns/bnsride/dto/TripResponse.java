@@ -9,6 +9,9 @@ public record TripResponse(
         int availableSeats,
         boolean femaleOnly,
         String status,
-        String driverName
+        String driverName,
+        Long universityId,
+        String universityName,
+        String direction
 ) {
 }

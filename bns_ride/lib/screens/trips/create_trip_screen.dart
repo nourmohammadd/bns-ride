@@ -5,6 +5,7 @@ import '../../core/utils/format.dart';
 import '../../core/widgets/bns_text_field.dart';
 import '../../core/widgets/message_banner.dart';
 import '../../core/widgets/primary_button.dart';
+import '../../models/university.dart';
 import '../../services/api_service.dart';
 import '../../services/session_service.dart';
 import '../auth/login_screen.dart';
@@ -17,9 +18,13 @@ class CreateTripScreen extends StatefulWidget {
 }
 
 class _CreateTripScreenState extends State<CreateTripScreen> {
-  final _fromController = TextEditingController();
-  final _toController = TextEditingController(text: 'Birzeit University');
+  final _placeController = TextEditingController();
 
+  List<University> _universities = [];
+  int? _universityId;
+  bool _loadingUnis = true;
+
+  String _direction = 'TO_UNIVERSITY';
   DateTime _date = DateTime.now().add(const Duration(days: 1));
   TimeOfDay _time = const TimeOfDay(hour: 8, minute: 0);
   int _seats = 3;
@@ -27,11 +32,34 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   bool _loading = false;
   String? _error;
 
+  bool get _toUni => _direction == 'TO_UNIVERSITY';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUniversities();
+  }
+
   @override
   void dispose() {
-    _fromController.dispose();
-    _toController.dispose();
+    _placeController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadUniversities() async {
+    try {
+      final list = await ApiService.universities();
+      if (!mounted) return;
+      setState(() => _universities = list);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Could not load universities. Is the server running?',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingUnis = false);
+    }
   }
 
   DateTime get _departure =>
@@ -54,11 +82,14 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   }
 
   Future<void> _publish() async {
-    final from = _fromController.text.trim();
-    final to = _toController.text.trim();
+    final place = _placeController.text.trim();
 
-    if (from.isEmpty || to.isEmpty) {
-      setState(() => _error = 'Please enter the departure and destination');
+    if (_universityId == null) {
+      setState(() => _error = 'Please choose a university');
+      return;
+    }
+    if (place.isEmpty) {
+      setState(() => _error = 'Please enter the location');
       return;
     }
     if (!_departure.isAfter(DateTime.now())) {
@@ -73,8 +104,9 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
 
     try {
       await ApiService.createTrip(
-        fromLocation: from,
-        toLocation: to,
+        universityId: _universityId!,
+        direction: _direction,
+        otherLocation: place,
         departureTime: toServerFormat(_departure),
         seats: _seats,
         femaleOnly: _femaleOnly,
@@ -101,6 +133,53 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Widget _directionSelector() {
+    return SizedBox(
+      width: double.infinity,
+      child: SegmentedButton<String>(
+        segments: const [
+          ButtonSegment(value: 'TO_UNIVERSITY', label: Text('To university')),
+          ButtonSegment(
+            value: 'FROM_UNIVERSITY',
+            label: Text('From university'),
+          ),
+        ],
+        selected: {_direction},
+        onSelectionChanged: (s) => setState(() => _direction = s.first),
+      ),
+    );
+  }
+
+  Widget _universityDropdown() {
+    return Container(
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: AppColors.field,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          isExpanded: true,
+          value: _universityId,
+          hint: Text(_loadingUnis ? 'Loading...' : 'Select university'),
+          items: _universities
+              .map(
+                (u) => DropdownMenuItem<int>(
+                  value: u.id,
+                  child: Text(
+                    '${u.name} · ${u.city}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              )
+              .toList(),
+          onChanged: (v) => setState(() => _universityId = v),
+        ),
+      ),
+    );
   }
 
   Widget _seatsStepper() {
@@ -195,16 +274,20 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              BnsTextField(
-                label: 'From',
-                hint: 'e.g. Ramallah City Center',
-                controller: _fromController,
-              ),
+              const Text('DIRECTION', style: AppText.fieldLabel),
+              const SizedBox(height: 8),
+              _directionSelector(),
+              const SizedBox(height: 18),
+              const Text('UNIVERSITY', style: AppText.fieldLabel),
+              const SizedBox(height: 8),
+              _universityDropdown(),
               const SizedBox(height: 18),
               BnsTextField(
-                label: 'To',
-                hint: 'Destination',
-                controller: _toController,
+                label: _toUni ? 'From (pickup area)' : 'To (drop-off area)',
+                hint: _toUni
+                    ? 'e.g. Ramallah City Center'
+                    : 'e.g. Nablus, Rafidia',
+                controller: _placeController,
                 textInputAction: TextInputAction.done,
               ),
               const SizedBox(height: 18),

@@ -3,8 +3,10 @@ package com.bns.bnsride.controller;
 import com.bns.bnsride.dto.CreateTripRequest;
 import com.bns.bnsride.dto.TripResponse;
 import com.bns.bnsride.model.Trip;
+import com.bns.bnsride.model.University;
 import com.bns.bnsride.model.User;
 import com.bns.bnsride.repository.TripRepository;
+import com.bns.bnsride.repository.UniversityRepository;
 import com.bns.bnsride.repository.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,16 +28,24 @@ import java.util.Optional;
 public class TripController {
 
     private static final int MAX_SEATS = 8;
+    private static final String TO_UNI = "TO_UNIVERSITY";
+    private static final String FROM_UNI = "FROM_UNIVERSITY";
 
     private final TripRepository tripRepository;
     private final UserRepository userRepository;
+    private final UniversityRepository universityRepository;
 
-    public TripController(TripRepository tripRepository, UserRepository userRepository) {
+    public TripController(TripRepository tripRepository,
+                          UserRepository userRepository,
+                          UniversityRepository universityRepository) {
         this.tripRepository = tripRepository;
         this.userRepository = userRepository;
+        this.universityRepository = universityRepository;
     }
 
     private TripResponse toResponse(Trip t) {
+        University u = t.getUniversity();
+        String direction = t.getDirection() == null ? TO_UNI : t.getDirection();
         return new TripResponse(
                 t.getId(),
                 t.getFromLocation(),
@@ -45,7 +55,10 @@ public class TripController {
                 t.getAvailableSeats(),
                 t.isFemaleOnly(),
                 t.getStatus(),
-                t.getDriver().getFullName()
+                t.getDriver().getFullName(),
+                u == null ? null : u.getId(),
+                u == null ? null : u.getName(),
+                direction
         );
     }
 
@@ -59,10 +72,28 @@ public class TripController {
         }
         User driver = found.get();
 
-        if (req.getFromLocation() == null || req.getFromLocation().isBlank()
-                || req.getToLocation() == null || req.getToLocation().isBlank()) {
+        String direction = req.getDirection() == null ? "" : req.getDirection().trim().toUpperCase();
+        if (!direction.equals(TO_UNI) && !direction.equals(FROM_UNI)) {
             return ResponseEntity.badRequest()
-                    .body(Map.of("error", "Departure and destination are required"));
+                    .body(Map.of("error", "direction must be TO_UNIVERSITY or FROM_UNIVERSITY"));
+        }
+
+        if (req.getUniversityId() == null) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Please choose a university"));
+        }
+        Optional<University> uniOpt = universityRepository
+                .findById(req.getUniversityId())
+                .filter(University::isActive);
+        if (uniOpt.isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "University not found"));
+        }
+        University university = uniOpt.get();
+
+        if (req.getOtherLocation() == null || req.getOtherLocation().isBlank()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Location is required"));
         }
 
         LocalDateTime departure;
@@ -88,10 +119,19 @@ public class TripController {
                     .body(Map.of("error", "Only female drivers can offer female-only rides"));
         }
 
+        String other = req.getOtherLocation().trim();
+
         Trip trip = new Trip();
         trip.setDriver(driver);
-        trip.setFromLocation(req.getFromLocation().trim());
-        trip.setToLocation(req.getToLocation().trim());
+        trip.setUniversity(university);
+        trip.setDirection(direction);
+        if (direction.equals(TO_UNI)) {
+            trip.setFromLocation(other);
+            trip.setToLocation(university.getName());
+        } else {
+            trip.setFromLocation(university.getName());
+            trip.setToLocation(other);
+        }
         trip.setDepartureTime(departure);
         trip.setTotalSeats(req.getSeats());
         trip.setAvailableSeats(req.getSeats());

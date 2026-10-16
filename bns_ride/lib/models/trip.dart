@@ -8,6 +8,9 @@ class Trip {
   final bool femaleOnly;
   final String status;
   final String driverName;
+  final int? universityId;
+  final String? universityName;
+  final String direction;
 
   const Trip({
     required this.id,
@@ -19,7 +22,12 @@ class Trip {
     required this.femaleOnly,
     required this.status,
     required this.driverName,
+    this.universityId,
+    this.universityName,
+    this.direction = 'TO_UNIVERSITY',
   });
+
+  bool get isToUniversity => direction == 'TO_UNIVERSITY';
 
   factory Trip.fromJson(Map<String, dynamic> j) {
     return Trip(
@@ -32,6 +40,9 @@ class Trip {
       femaleOnly: j['femaleOnly'] as bool,
       status: j['status'] as String,
       driverName: j['driverName'] as String,
+      universityId: (j['universityId'] as num?)?.toInt(),
+      universityName: j['universityName'] as String?,
+      direction: (j['direction'] as String?) ?? 'TO_UNIVERSITY',
     );
   }
 }

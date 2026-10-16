@@ -31,6 +31,13 @@ public class Trip {
 
     private boolean femaleOnly;
 
+    @ManyToOne
+    @JoinColumn(name = "university_id")
+    private University university;
+
+    @Column(length = 20)
+    private String direction;
+
     @Column(nullable = false)
     private String status = "OPEN";
 
@@ -60,4 +67,10 @@ public class Trip {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+
+        public University getUniversity() { return university; }
+    public void setUniversity(University university) { this.university = university; }
+
+    public String getDirection() { return direction; }
+    public void setDirection(String direction) { this.direction = direction; }
 }

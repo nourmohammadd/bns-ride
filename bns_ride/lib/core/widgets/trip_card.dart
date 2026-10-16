@@ -113,6 +113,10 @@ class TripCard extends StatelessWidget {
               _chip('${trip.availableSeats} / ${trip.totalSeats} seats'),
               const SizedBox(width: 8),
               _chip(isOpen ? 'Open' : trip.status),
+              if (trip.universityName != null) ...[
+                const SizedBox(width: 8),
+                Flexible(child: _chip(trip.universityName!)),
+              ],
             ],
           ),
         ],

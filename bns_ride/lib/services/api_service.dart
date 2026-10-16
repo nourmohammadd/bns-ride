@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/trip.dart';
 import 'session_service.dart';
+import '../models/university.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -109,15 +110,17 @@ class ApiService {
   // ---------- trips ----------
 
   static Future<Map<String, dynamic>> createTrip({
-    required String fromLocation,
-    required String toLocation,
+    required int universityId,
+    required String direction,
+    required String otherLocation,
     required String departureTime,
     required int seats,
     required bool femaleOnly,
   }) {
     return _post('/trips', {
-      'fromLocation': fromLocation,
-      'toLocation': toLocation,
+      'universityId': universityId,
+      'direction': direction,
+      'otherLocation': otherLocation,
       'departureTime': departureTime,
       'seats': seats,
       'femaleOnly': femaleOnly,
@@ -127,5 +130,14 @@ class ApiService {
   static Future<List<Trip>> myTrips() async {
     final list = await _getList('/trips/mine', auth: true);
     return list.map((e) => Trip.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  // ---------- universities ----------
+
+  static Future<List<University>> universities() async {
+    final list = await _getList('/universities');
+    return list
+        .map((e) => University.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 }
