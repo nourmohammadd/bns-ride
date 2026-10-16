@@ -43,7 +43,7 @@ public class TripController {
         this.universityRepository = universityRepository;
     }
 
-    private TripResponse toResponse(Trip t) {
+    public static TripResponse toResponse(Trip t) {
         University u = t.getUniversity();
         String direction = t.getDirection() == null ? TO_UNI : t.getDirection();
         return new TripResponse(
@@ -154,7 +154,7 @@ public class TripController {
         List<TripResponse> trips = tripRepository
                 .findByDriverIdOrderByDepartureTimeDesc(found.get().getId())
                 .stream()
-                .map(this::toResponse)
+                .map(TripController::toResponse)
                 .toList();
 
         return ResponseEntity.ok(trips);

@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import '../models/trip.dart';
 import 'session_service.dart';
 import '../models/university.dart';
+import '../models/booking.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -138,6 +139,37 @@ class ApiService {
     final list = await _getList('/universities');
     return list
         .map((e) => University.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  // ---------- search & bookings ----------
+
+  static Future<List<Trip>> searchTrips({
+    int? universityId,
+    String? direction,
+    DateTime? date,
+  }) async {
+    final params = <String, String>{};
+    if (universityId != null) params['universityId'] = '$universityId';
+    if (direction != null) params['direction'] = direction;
+    if (date != null) {
+      params['date'] =
+          '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    }
+    final query = Uri(queryParameters: params.isEmpty ? null : params).query;
+    final path = query.isEmpty ? '/trips/search' : '/trips/search?$query';
+    final list = await _getList(path, auth: true);
+    return list.map((e) => Trip.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  static Future<Map<String, dynamic>> bookTrip(int tripId) {
+    return _post('/trips/$tripId/book', {}, auth: true);
+  }
+
+  static Future<List<Booking>> myBookings() async {
+    final list = await _getList('/bookings/mine', auth: true);
+    return list
+        .map((e) => Booking.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 }

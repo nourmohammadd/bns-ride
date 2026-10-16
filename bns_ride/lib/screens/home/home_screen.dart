@@ -9,6 +9,8 @@ import '../../services/api_service.dart';
 import '../../services/session_service.dart';
 import '../auth/login_screen.dart';
 import '../trips/create_trip_screen.dart';
+import '../trips/search_trips_screen.dart';
+import '../trips/my_bookings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final String fullName;
@@ -205,6 +207,31 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
   }
 
+  List<Widget> _passengerSection() {
+    return [
+      PrimaryButton(
+        label: 'Find a Trip',
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const SearchTripsScreen()),
+        ),
+      ),
+      const SizedBox(height: 12),
+      SizedBox(
+        width: double.infinity,
+        height: 52,
+        child: OutlinedButton.icon(
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const MyBookingsScreen()),
+          ),
+          icon: const Icon(Icons.confirmation_number_outlined),
+          label: const Text('My Bookings'),
+        ),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final content = ListView(
@@ -213,10 +240,7 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         _profileCard(),
         const SizedBox(height: 16),
-        if (_isDriver)
-          ..._driverSection()
-        else
-          _emptyCard(Icons.search_rounded, 'Trip search is coming soon'),
+        if (_isDriver) ..._driverSection() else ..._passengerSection(),
       ],
     );
 
