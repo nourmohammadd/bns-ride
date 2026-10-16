@@ -9,7 +9,7 @@ class AuthScaffold extends StatelessWidget {
   const AuthScaffold({
     super.key,
     required this.child,
-    this.subtitle = 'Birzeit University Transport',
+    this.subtitle = 'University Student Transport',
     this.showBack = false,
   });
 

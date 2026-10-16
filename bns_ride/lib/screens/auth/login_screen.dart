@@ -110,7 +110,7 @@ class _LoginScreenState extends State<LoginScreen> {
             MessageBanner(message: widget.notice!, isError: false),
           BnsTextField(
             label: 'University email',
-            hint: '1234567@student.birzeit.edu',
+            hint: 'Your university email',
             controller: _emailController,
             keyboardType: TextInputType.emailAddress,
           ),
@@ -170,7 +170,7 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(height: 28),
           const Center(
             child: Text(
-              'Only verified Birzeit University students can register.\nA valid university email is required.',
+              'Only verified university students can register.\nA valid university email is required.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: AppColors.textMuted,

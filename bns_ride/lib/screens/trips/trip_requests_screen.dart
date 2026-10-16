@@ -20,8 +20,13 @@ class TripRequestsScreen extends StatefulWidget {
 class _TripRequestsScreenState extends State<TripRequestsScreen> {
   List<TripBooking> _items = [];
   bool _loading = true;
+  bool _cancelling = false;
   int? _busyId;
   String? _error;
+
+  bool get _canCancel =>
+      (widget.trip.status == 'OPEN' || widget.trip.status == 'FULL') &&
+      widget.trip.departureTime.isAfter(DateTime.now());
 
   @override
   void initState() {
@@ -97,6 +102,62 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     }
   }
 
+  Future<void> _cancelTrip() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel this trip?'),
+        content: const Text(
+          'All pending and accepted requests for this trip will be marked as cancelled.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep trip'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Cancel trip',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() => _cancelling = true);
+    try {
+      await ApiService.cancelTrip(widget.trip.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Trip cancelled')));
+      Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      if (e.statusCode == 401) {
+        await _goToLogin();
+        return;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cannot reach the server. Is it running?'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
+  }
+
   Widget _statusChip(String status) {
     Color bg;
     Color fg;
@@ -108,9 +169,14 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
         label = 'Accepted';
         break;
       case 'REJECTED':
-        bg = const Color(0xFFFDECEA);
-        fg = const Color(0xFFC62828);
+        bg = AppColors.errorBg;
+        fg = AppColors.error;
         label = 'Rejected';
+        break;
+      case 'CANCELLED':
+        bg = AppColors.field;
+        fg = AppColors.textMuted;
+        label = 'Cancelled';
         break;
       default:
         bg = const Color(0xFFFFF4E0);
@@ -215,6 +281,8 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
           children: [
             TripCard(trip: widget.trip),
             const SizedBox(height: 20),
+            if (widget.trip.status == 'CANCELLED')
+              const MessageBanner(message: 'This trip was cancelled'),
             if (_error != null) MessageBanner(message: _error!),
             if (_loading && _items.isEmpty)
               const Padding(
@@ -236,6 +304,27 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
               )
             else
               ..._items.map(_requestItem),
+            if (_canCancel) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: OutlinedButton.icon(
+                  onPressed: _cancelling ? null : _cancelTrip,
+                  icon: const Icon(Icons.cancel_outlined),
+                  label: Text(
+                    _cancelling ? 'Cancelling...' : 'Cancel this trip',
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    side: const BorderSide(color: AppColors.error),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

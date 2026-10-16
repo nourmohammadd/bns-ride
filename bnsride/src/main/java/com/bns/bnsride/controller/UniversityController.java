@@ -22,7 +22,8 @@ public class UniversityController {
     public List<UniversityResponse> list() {
         return universityRepository.findByActiveTrueOrderByNameAsc()
                 .stream()
-                .map(u -> new UniversityResponse(u.getId(), u.getName(), u.getCity()))
+                .map(u -> new UniversityResponse(
+                        u.getId(), u.getName(), u.getCity(), u.emailDomainList()))
                 .toList();
     }
 }

@@ -26,6 +26,10 @@ public class User {
     @Column(nullable = false)
     private String role;
 
+    @ManyToOne
+    @JoinColumn(name = "university_id")
+    private University university;
+
     private boolean verified = false;
 
     private String verificationCodeHash;
@@ -51,6 +55,9 @@ public class User {
 
     public String getRole() { return role; }
     public void setRole(String role) { this.role = role; }
+
+    public University getUniversity() { return university; }
+    public void setUniversity(University university) { this.university = university; }
 
     public boolean isVerified() { return verified; }
     public void setVerified(boolean verified) { this.verified = verified; }

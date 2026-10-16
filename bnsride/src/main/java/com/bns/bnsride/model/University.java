@@ -2,6 +2,9 @@ package com.bns.bnsride.model;
 
 import jakarta.persistence.*;
 
+import java.util.Arrays;
+import java.util.List;
+
 @Entity
 @Table(name = "universities")
 public class University {
@@ -16,7 +19,8 @@ public class University {
     @Column(nullable = false)
     private String city;
 
-    // university email domain, e.g. student.birzeit.edu (can be empty until verified)
+    // one or more email domains separated by commas,
+    // e.g. student.birzeit.edu,stbzu.birzeit.edu (empty until confirmed)
     private String emailDomain;
 
     private boolean active = true;
@@ -35,4 +39,15 @@ public class University {
 
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+
+    public List<String> emailDomainList() {
+        if (emailDomain == null || emailDomain.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(emailDomain.split(","))
+                .map(String::trim)
+                .map(String::toLowerCase)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
 }

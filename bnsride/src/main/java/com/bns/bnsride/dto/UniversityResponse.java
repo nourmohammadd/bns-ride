@@ -1,4 +1,6 @@
 package com.bns.bnsride.dto;
 
-public record UniversityResponse(Long id, String name, String city) {
+import java.util.List;
+
+public record UniversityResponse(Long id, String name, String city, List<String> emailDomains) {
 }

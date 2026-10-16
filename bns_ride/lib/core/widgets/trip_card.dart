@@ -53,8 +53,6 @@ class TripCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isOpen = trip.status == 'OPEN';
-
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -112,7 +110,12 @@ class TripCard extends StatelessWidget {
             children: [
               _chip('${trip.availableSeats} / ${trip.totalSeats} seats'),
               const SizedBox(width: 8),
-              _chip(isOpen ? 'Open' : trip.status),
+              _chip(switch (trip.status) {
+                'OPEN' => 'Open',
+                'FULL' => 'Full',
+                'CANCELLED' => 'Cancelled',
+                _ => trip.status,
+              }),
               if (trip.universityName != null) ...[
                 const SizedBox(width: 8),
                 Flexible(child: _chip(trip.universityName!)),

@@ -17,12 +17,23 @@ class MyBookingsScreen extends StatefulWidget {
 class _MyBookingsScreenState extends State<MyBookingsScreen> {
   List<Booking> _bookings = [];
   bool _loading = true;
+  int? _busyId;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  Future<void> _goToLogin() async {
+    await SessionService.clear();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
   }
 
   Future<void> _load() async {
@@ -36,13 +47,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
       setState(() => _bookings = list);
     } on ApiException catch (e) {
       if (e.statusCode == 401) {
-        await SessionService.clear();
-        if (!mounted) return;
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const LoginScreen()),
-          (route) => false,
-        );
+        await _goToLogin();
         return;
       }
       if (mounted) setState(() => _error = e.message);
@@ -55,22 +60,91 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     }
   }
 
+  bool _canCancel(Booking b) {
+    return (b.status == 'PENDING' || b.status == 'CONFIRMED') &&
+        b.trip.departureTime.isAfter(DateTime.now());
+  }
+
+  Future<void> _cancel(Booking b) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel this booking?'),
+        content: Text(
+          b.status == 'CONFIRMED'
+              ? 'Your seat will be released for other passengers.'
+              : 'Your request to the driver will be withdrawn.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep booking'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Cancel booking',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() => _busyId = b.id);
+    try {
+      await ApiService.cancelBooking(b.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Booking cancelled')));
+      await _load();
+    } on ApiException catch (e) {
+      if (e.statusCode == 401) {
+        await _goToLogin();
+        return;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
+        await _load();
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cannot reach the server. Is it running?'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
   Widget _item(Booking b) {
     final label = switch (b.status) {
       'CONFIRMED' => 'Confirmed',
       'REJECTED' => 'Rejected',
+      'CANCELLED' => 'Cancelled',
       _ => 'Pending',
     };
     final chipBg = switch (b.status) {
       'CONFIRMED' => AppColors.successBg,
-      'REJECTED' => const Color(0xFFFDECEA),
+      'REJECTED' => AppColors.errorBg,
+      'CANCELLED' => AppColors.field,
       _ => const Color(0xFFFFF4E0),
     };
     final chipFg = switch (b.status) {
       'CONFIRMED' => AppColors.green,
-      'REJECTED' => const Color(0xFFC62828),
+      'REJECTED' => AppColors.error,
+      'CANCELLED' => AppColors.textMuted,
       _ => const Color(0xFFB26A00),
     };
+    final busy = _busyId == b.id;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
@@ -116,6 +190,22 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
               ),
             ],
           ),
+          if (_canCancel(b))
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _busyId != null ? null : () => _cancel(b),
+                icon: busy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.cancel_outlined, size: 18),
+                label: const Text('Cancel booking'),
+                style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              ),
+            ),
         ],
       ),
     );

@@ -187,6 +187,98 @@ public class BookingController {
         return ResponseEntity.ok(list);
     }
 
+    // ---------------- passenger: cancel own booking ----------------
+
+    @PostMapping("/api/bookings/{id}/cancel")
+    @Transactional
+    public ResponseEntity<?> cancelBooking(@PathVariable Long id, Authentication authentication) {
+
+        Optional<User> found = userRepository.findByUniversityEmail(authentication.getName());
+        if (found.isEmpty()) {
+            return error(HttpStatus.UNAUTHORIZED, "User not found");
+        }
+        User me = found.get();
+
+        Optional<Booking> bookingOpt = bookingRepository.findById(id);
+        if (bookingOpt.isEmpty()) {
+            return error(HttpStatus.NOT_FOUND, "Booking not found");
+        }
+        Booking booking = bookingOpt.get();
+
+        if (!booking.getPassenger().getId().equals(me.getId())) {
+            return error(HttpStatus.FORBIDDEN, "This is not your booking");
+        }
+
+        Optional<Trip> tripOpt = tripRepository.findByIdForUpdate(booking.getTrip().getId());
+        if (tripOpt.isEmpty()) {
+            return error(HttpStatus.NOT_FOUND, "Trip not found");
+        }
+        Trip trip = tripOpt.get();
+
+        String status = booking.getStatus();
+        if (!"PENDING".equals(status) && !"CONFIRMED".equals(status)) {
+            return error(HttpStatus.BAD_REQUEST, "This booking cannot be cancelled");
+        }
+        if (!trip.getDepartureTime().isAfter(LocalDateTime.now())) {
+            return error(HttpStatus.BAD_REQUEST, "The trip already started");
+        }
+
+        if ("CONFIRMED".equals(status)) {
+            trip.setAvailableSeats(
+                    Math.min(trip.getTotalSeats(), trip.getAvailableSeats() + 1));
+            if ("FULL".equals(trip.getStatus())) {
+                trip.setStatus("OPEN");
+            }
+            tripRepository.save(trip);
+        }
+
+        booking.setStatus("CANCELLED");
+        bookingRepository.save(booking);
+
+        return ResponseEntity.ok(toResponse(booking));
+    }
+
+    // ---------------- driver: cancel own trip ----------------
+
+    @PostMapping("/api/trips/{id}/cancel")
+    @Transactional
+    public ResponseEntity<?> cancelTrip(@PathVariable Long id, Authentication authentication) {
+
+        Optional<User> found = userRepository.findByUniversityEmail(authentication.getName());
+        if (found.isEmpty()) {
+            return error(HttpStatus.UNAUTHORIZED, "User not found");
+        }
+        User me = found.get();
+
+        Optional<Trip> tripOpt = tripRepository.findByIdForUpdate(id);
+        if (tripOpt.isEmpty()) {
+            return error(HttpStatus.NOT_FOUND, "Trip not found");
+        }
+        Trip trip = tripOpt.get();
+
+        if (!trip.getDriver().getId().equals(me.getId())) {
+            return error(HttpStatus.FORBIDDEN, "This is not your trip");
+        }
+        if (!"OPEN".equals(trip.getStatus()) && !"FULL".equals(trip.getStatus())) {
+            return error(HttpStatus.BAD_REQUEST, "This trip cannot be cancelled");
+        }
+        if (!trip.getDepartureTime().isAfter(LocalDateTime.now())) {
+            return error(HttpStatus.BAD_REQUEST, "The trip already started");
+        }
+
+        trip.setStatus("CANCELLED");
+        tripRepository.save(trip);
+
+        for (Booking b : bookingRepository.findByTripIdOrderByCreatedAtAsc(trip.getId())) {
+            if ("PENDING".equals(b.getStatus()) || "CONFIRMED".equals(b.getStatus())) {
+                b.setStatus("CANCELLED");
+                bookingRepository.save(b);
+            }
+        }
+
+        return ResponseEntity.ok(TripController.toResponse(trip));
+    }
+
     // ---------------- driver: see requests, accept, reject ----------------
 
     @GetMapping("/api/trips/{id}/bookings")

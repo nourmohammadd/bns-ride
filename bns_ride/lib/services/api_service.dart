@@ -91,6 +91,7 @@ class ApiService {
     required String password,
     required String gender,
     required String role,
+    required int universityId,
   }) {
     return _post('/auth/register', {
       'fullName': fullName,
@@ -98,6 +99,7 @@ class ApiService {
       'password': password,
       'gender': gender,
       'role': role,
+      'universityId': universityId,
     });
   }
 
@@ -189,5 +191,15 @@ class ApiService {
 
   static Future<Map<String, dynamic>> rejectBooking(int bookingId) {
     return _post('/bookings/$bookingId/reject', {}, auth: true);
+  }
+
+  // ---------- cancellations ----------
+
+  static Future<Map<String, dynamic>> cancelTrip(int tripId) {
+    return _post('/trips/$tripId/cancel', {}, auth: true);
+  }
+
+  static Future<Map<String, dynamic>> cancelBooking(int bookingId) {
+    return _post('/bookings/$bookingId/cancel', {}, auth: true);
   }
 }

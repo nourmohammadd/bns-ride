@@ -4,7 +4,9 @@ import com.bns.bnsride.dto.EmailRequest;
 import com.bns.bnsride.dto.LoginRequest;
 import com.bns.bnsride.dto.RegisterRequest;
 import com.bns.bnsride.dto.VerifyRequest;
+import com.bns.bnsride.model.University;
 import com.bns.bnsride.model.User;
+import com.bns.bnsride.repository.UniversityRepository;
 import com.bns.bnsride.repository.UserRepository;
 import com.bns.bnsride.security.JwtService;
 import com.bns.bnsride.service.EmailService;
@@ -26,9 +28,6 @@ import java.util.Optional;
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private static final List<String> UNIVERSITY_DOMAINS =
-            List.of("@student.birzeit.edu", "@stbzu.birzeit.edu");
-
     private static final int CODE_VALID_MINUTES = 10;
     private static final int MAX_ATTEMPTS = 5;
     private static final int RESEND_COOLDOWN_SECONDS = 60;
@@ -36,15 +35,18 @@ public class AuthController {
     private final SecureRandom secureRandom = new SecureRandom();
 
     private final UserRepository userRepository;
+    private final UniversityRepository universityRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final EmailService emailService;
 
     public AuthController(UserRepository userRepository,
+                          UniversityRepository universityRepository,
                           PasswordEncoder passwordEncoder,
                           JwtService jwtService,
                           EmailService emailService) {
         this.userRepository = userRepository;
+        this.universityRepository = universityRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.emailService = emailService;
@@ -69,11 +71,31 @@ public class AuthController {
                     .body(Map.of("error", "Name, email and a password of at least 6 characters are required"));
         }
 
+        if (req.getUniversityId() == null) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Please choose your university"));
+        }
+
+        Optional<University> uniOpt = universityRepository
+                .findById(req.getUniversityId())
+                .filter(University::isActive);
+        if (uniOpt.isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "University not found"));
+        }
+        University university = uniOpt.get();
+
+        List<String> domains = university.emailDomainList();
+        if (domains.isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Registration for this university is not open yet"));
+        }
+
         String email = req.getUniversityEmail().trim().toLowerCase();
 
-        if (UNIVERSITY_DOMAINS.stream().noneMatch(email::endsWith)) {
+        if (domains.stream().noneMatch(d -> email.endsWith("@" + d))) {
             return ResponseEntity.badRequest()
-                    .body(Map.of("error", "Only university emails are allowed"));
+                    .body(Map.of("error", "Use your " + university.getName() + " student email"));
         }
 
         String role = req.getRole() == null ? "" : req.getRole().toUpperCase();
@@ -93,6 +115,7 @@ public class AuthController {
         user.setPassword(passwordEncoder.encode(req.getPassword()));
         user.setGender(req.getGender());
         user.setRole(role);
+        user.setUniversity(university);
         user.setVerified(false);
         userRepository.save(user);
 
