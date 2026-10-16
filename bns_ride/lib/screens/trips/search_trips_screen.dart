@@ -89,7 +89,7 @@ class _SearchTripsScreenState extends State<SearchTripsScreen> {
     try {
       await ApiService.bookTrip(t.id);
       if (!mounted) return;
-      _snack('Trip booked');
+      _snack('Request sent to the driver');
       await _search();
     } on ApiException catch (e) {
       if (e.statusCode == 401) {
@@ -246,7 +246,7 @@ class _SearchTripsScreenState extends State<SearchTripsScreen> {
                           color: Colors.white,
                         ),
                       )
-                    : const Text('Book seat'),
+                    : const Text('Request seat'),
               ),
             ],
           ),

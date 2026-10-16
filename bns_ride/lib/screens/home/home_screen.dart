@@ -11,6 +11,7 @@ import '../auth/login_screen.dart';
 import '../trips/create_trip_screen.dart';
 import '../trips/search_trips_screen.dart';
 import '../trips/my_bookings_screen.dart';
+import '../trips/trip_requests_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final String fullName;
@@ -201,7 +202,28 @@ class _HomeScreenState extends State<HomeScreen> {
         ..._trips.map(
           (t) => Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: TripCard(trip: t),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TripCard(trip: t),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => TripRequestsScreen(trip: t),
+                        ),
+                      );
+                      if (mounted) _loadTrips();
+                    },
+                    icon: const Icon(Icons.people_outline_rounded, size: 18),
+                    label: const Text('View requests'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
     ];

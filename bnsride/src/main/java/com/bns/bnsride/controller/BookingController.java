@@ -1,6 +1,7 @@
 package com.bns.bnsride.controller;
 
 import com.bns.bnsride.dto.BookingResponse;
+import com.bns.bnsride.dto.TripBookingResponse;
 import com.bns.bnsride.dto.TripResponse;
 import com.bns.bnsride.model.Booking;
 import com.bns.bnsride.model.Trip;
@@ -57,6 +58,21 @@ public class BookingController {
         );
     }
 
+    private static TripBookingResponse toTripBooking(Booking b) {
+        return new TripBookingResponse(
+                b.getId(),
+                b.getStatus(),
+                b.getPassenger().getFullName(),
+                b.getCreatedAt().toString()
+        );
+    }
+
+    private static ResponseEntity<?> error(HttpStatus status, String message) {
+        return ResponseEntity.status(status).body(Map.of("error", message));
+    }
+
+    // ---------------- passenger: search ----------------
+
     @GetMapping("/api/trips/search")
     public ResponseEntity<?> search(@RequestParam(required = false) Long universityId,
                                     @RequestParam(required = false) String direction,
@@ -65,8 +81,7 @@ public class BookingController {
 
         Optional<User> found = userRepository.findByUniversityEmail(authentication.getName());
         if (found.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "User not found"));
+            return error(HttpStatus.UNAUTHORIZED, "User not found");
         }
         User me = found.get();
 
@@ -74,8 +89,8 @@ public class BookingController {
         if (direction != null && !direction.isBlank()) {
             dir = direction.trim().toUpperCase();
             if (!dir.equals("TO_UNIVERSITY") && !dir.equals("FROM_UNIVERSITY")) {
-                return ResponseEntity.badRequest()
-                        .body(Map.of("error", "direction must be TO_UNIVERSITY or FROM_UNIVERSITY"));
+                return error(HttpStatus.BAD_REQUEST,
+                        "direction must be TO_UNIVERSITY or FROM_UNIVERSITY");
             }
         }
 
@@ -84,8 +99,7 @@ public class BookingController {
             try {
                 day = LocalDate.parse(date.trim());
             } catch (DateTimeParseException e) {
-                return ResponseEntity.badRequest()
-                        .body(Map.of("error", "date must look like 2026-10-25"));
+                return error(HttpStatus.BAD_REQUEST, "date must look like 2026-10-25");
             }
         }
 
@@ -99,6 +113,7 @@ public class BookingController {
                 .stream()
                 .filter(t -> !t.getDriver().getId().equals(me.getId()))
                 .filter(t -> !t.isFemaleOnly() || female)
+                .filter(t -> !bookingRepository.existsByTripIdAndPassengerId(t.getId(), me.getId()))
                 .filter(t -> universityId == null
                         || (t.getUniversity() != null
                         && t.getUniversity().getId().equals(universityId)))
@@ -111,56 +126,45 @@ public class BookingController {
         return ResponseEntity.ok(result);
     }
 
+    // ---------------- passenger: request a seat ----------------
+
     @PostMapping("/api/trips/{id}/book")
     @Transactional
     public ResponseEntity<?> book(@PathVariable Long id, Authentication authentication) {
 
         Optional<User> found = userRepository.findByUniversityEmail(authentication.getName());
         if (found.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "User not found"));
+            return error(HttpStatus.UNAUTHORIZED, "User not found");
         }
         User me = found.get();
 
         Optional<Trip> tripOpt = tripRepository.findByIdForUpdate(id);
         if (tripOpt.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Map.of("error", "Trip not found"));
+            return error(HttpStatus.NOT_FOUND, "Trip not found");
         }
         Trip trip = tripOpt.get();
 
         if (trip.getDriver().getId().equals(me.getId())) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("error", "You cannot book your own trip"));
+            return error(HttpStatus.BAD_REQUEST, "You cannot book your own trip");
         }
         if (!"OPEN".equals(trip.getStatus())
                 || !trip.getDepartureTime().isAfter(LocalDateTime.now())) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("error", "This trip is no longer available"));
+            return error(HttpStatus.BAD_REQUEST, "This trip is no longer available");
         }
         if (trip.isFemaleOnly() && !isFemale(me)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("error", "This trip is for female passengers only"));
+            return error(HttpStatus.FORBIDDEN, "This trip is for female passengers only");
         }
         if (trip.getAvailableSeats() < 1) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("error", "No seats left on this trip"));
+            return error(HttpStatus.BAD_REQUEST, "No seats left on this trip");
         }
         if (bookingRepository.existsByTripIdAndPassengerId(trip.getId(), me.getId())) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("error", "You already booked this trip"));
+            return error(HttpStatus.BAD_REQUEST, "You already requested this trip");
         }
-
-        trip.setAvailableSeats(trip.getAvailableSeats() - 1);
-        if (trip.getAvailableSeats() == 0) {
-            trip.setStatus("FULL");
-        }
-        tripRepository.save(trip);
 
         Booking booking = new Booking();
         booking.setTrip(trip);
         booking.setPassenger(me);
-        booking.setStatus("CONFIRMED");
+        booking.setStatus("PENDING");
         bookingRepository.save(booking);
 
         return ResponseEntity.ok(toResponse(booking));
@@ -171,8 +175,7 @@ public class BookingController {
 
         Optional<User> found = userRepository.findByUniversityEmail(authentication.getName());
         if (found.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("error", "User not found"));
+            return error(HttpStatus.UNAUTHORIZED, "User not found");
         }
 
         List<BookingResponse> list = bookingRepository
@@ -182,5 +185,97 @@ public class BookingController {
                 .toList();
 
         return ResponseEntity.ok(list);
+    }
+
+    // ---------------- driver: see requests, accept, reject ----------------
+
+    @GetMapping("/api/trips/{id}/bookings")
+    public ResponseEntity<?> tripBookings(@PathVariable Long id, Authentication authentication) {
+
+        Optional<User> found = userRepository.findByUniversityEmail(authentication.getName());
+        if (found.isEmpty()) {
+            return error(HttpStatus.UNAUTHORIZED, "User not found");
+        }
+
+        Optional<Trip> tripOpt = tripRepository.findById(id);
+        if (tripOpt.isEmpty()) {
+            return error(HttpStatus.NOT_FOUND, "Trip not found");
+        }
+        if (!tripOpt.get().getDriver().getId().equals(found.get().getId())) {
+            return error(HttpStatus.FORBIDDEN, "This is not your trip");
+        }
+
+        List<TripBookingResponse> list = bookingRepository
+                .findByTripIdOrderByCreatedAtAsc(id)
+                .stream()
+                .map(BookingController::toTripBooking)
+                .toList();
+
+        return ResponseEntity.ok(list);
+    }
+
+    @PostMapping("/api/bookings/{id}/accept")
+    @Transactional
+    public ResponseEntity<?> accept(@PathVariable Long id, Authentication authentication) {
+        return decide(id, authentication, true);
+    }
+
+    @PostMapping("/api/bookings/{id}/reject")
+    @Transactional
+    public ResponseEntity<?> reject(@PathVariable Long id, Authentication authentication) {
+        return decide(id, authentication, false);
+    }
+
+    private ResponseEntity<?> decide(Long bookingId, Authentication authentication, boolean accept) {
+
+        Optional<User> found = userRepository.findByUniversityEmail(authentication.getName());
+        if (found.isEmpty()) {
+            return error(HttpStatus.UNAUTHORIZED, "User not found");
+        }
+        User me = found.get();
+
+        Optional<Booking> bookingOpt = bookingRepository.findById(bookingId);
+        if (bookingOpt.isEmpty()) {
+            return error(HttpStatus.NOT_FOUND, "Booking not found");
+        }
+        Booking booking = bookingOpt.get();
+
+        Optional<Trip> tripOpt = tripRepository.findByIdForUpdate(booking.getTrip().getId());
+        if (tripOpt.isEmpty()) {
+            return error(HttpStatus.NOT_FOUND, "Trip not found");
+        }
+        Trip trip = tripOpt.get();
+
+        if (!trip.getDriver().getId().equals(me.getId())) {
+            return error(HttpStatus.FORBIDDEN, "This is not your trip");
+        }
+        if (!"PENDING".equals(booking.getStatus())) {
+            return error(HttpStatus.BAD_REQUEST, "This request was already handled");
+        }
+
+        if (!accept) {
+            booking.setStatus("REJECTED");
+            bookingRepository.save(booking);
+            return ResponseEntity.ok(toTripBooking(booking));
+        }
+
+        if (trip.getAvailableSeats() < 1) {
+            return error(HttpStatus.BAD_REQUEST, "No seats left on this trip");
+        }
+
+        booking.setStatus("CONFIRMED");
+        bookingRepository.save(booking);
+
+        trip.setAvailableSeats(trip.getAvailableSeats() - 1);
+        if (trip.getAvailableSeats() == 0) {
+            trip.setStatus("FULL");
+            for (Booking other : bookingRepository.findByTripIdAndStatus(trip.getId(), "PENDING")) {
+                other.setStatus("REJECTED");
+                bookingRepository.save(other);
+            }
+        }
+        tripRepository.save(trip);
+
+        return ResponseEntity.ok(toTripBooking(booking));
     }
 }

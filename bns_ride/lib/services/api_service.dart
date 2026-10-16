@@ -4,6 +4,7 @@ import '../models/trip.dart';
 import 'session_service.dart';
 import '../models/university.dart';
 import '../models/booking.dart';
+import '../models/trip_booking.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -171,5 +172,22 @@ class ApiService {
     return list
         .map((e) => Booking.fromJson(e as Map<String, dynamic>))
         .toList();
+  }
+
+  // ---------- driver: requests ----------
+
+  static Future<List<TripBooking>> tripBookings(int tripId) async {
+    final list = await _getList('/trips/$tripId/bookings', auth: true);
+    return list
+        .map((e) => TripBooking.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  static Future<Map<String, dynamic>> acceptBooking(int bookingId) {
+    return _post('/bookings/$bookingId/accept', {}, auth: true);
+  }
+
+  static Future<Map<String, dynamic>> rejectBooking(int bookingId) {
+    return _post('/bookings/$bookingId/reject', {}, auth: true);
   }
 }

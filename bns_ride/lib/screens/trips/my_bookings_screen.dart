@@ -56,7 +56,21 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
   }
 
   Widget _item(Booking b) {
-    final label = b.status == 'CONFIRMED' ? 'Confirmed' : b.status;
+    final label = switch (b.status) {
+      'CONFIRMED' => 'Confirmed',
+      'REJECTED' => 'Rejected',
+      _ => 'Pending',
+    };
+    final chipBg = switch (b.status) {
+      'CONFIRMED' => AppColors.successBg,
+      'REJECTED' => const Color(0xFFFDECEA),
+      _ => const Color(0xFFFFF4E0),
+    };
+    final chipFg = switch (b.status) {
+      'CONFIRMED' => AppColors.green,
+      'REJECTED' => const Color(0xFFC62828),
+      _ => const Color(0xFFB26A00),
+    };
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
@@ -88,13 +102,13 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.successBg,
+                  color: chipBg,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   label,
-                  style: const TextStyle(
-                    color: AppColors.green,
+                  style: TextStyle(
+                    color: chipFg,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
