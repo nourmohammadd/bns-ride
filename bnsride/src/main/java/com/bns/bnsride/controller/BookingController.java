@@ -63,7 +63,8 @@ public class BookingController {
                 b.getId(),
                 b.getStatus(),
                 b.getPassenger().getFullName(),
-                b.getCreatedAt().toString()
+                b.getCreatedAt().toString(),
+                b.getAttendance()
         );
     }
 

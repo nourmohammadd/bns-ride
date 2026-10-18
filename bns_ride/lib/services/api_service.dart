@@ -255,4 +255,25 @@ class ApiService {
     final data = await _post('/profile/photo/delete', {}, auth: true);
     return Profile.fromJson(data);
   }
+
+  // ---------- trip lifecycle ----------
+
+  static Future<Trip> startTrip(int tripId) async {
+    final data = await _post('/trips/$tripId/start', {}, auth: true);
+    return Trip.fromJson(data);
+  }
+
+  static Future<Trip> completeTrip(int tripId) async {
+    final data = await _post('/trips/$tripId/complete', {}, auth: true);
+    return Trip.fromJson(data);
+  }
+
+  static Future<Map<String, dynamic>> setAttendance(
+    int bookingId,
+    String status,
+  ) {
+    return _post('/bookings/$bookingId/attendance', {
+      'status': status,
+    }, auth: true);
+  }
 }

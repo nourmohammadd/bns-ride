@@ -41,6 +41,10 @@ public class Trip {
     @Column(nullable = false)
     private String status = "OPEN";
 
+    private LocalDateTime startedAt;
+
+    private LocalDateTime completedAt;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -73,4 +77,10 @@ public class Trip {
 
     public String getDirection() { return direction; }
     public void setDirection(String direction) { this.direction = direction; }
+
+    public LocalDateTime getStartedAt() { return startedAt; }
+    public void setStartedAt(LocalDateTime startedAt) { this.startedAt = startedAt; }
+
+    public LocalDateTime getCompletedAt() { return completedAt; }
+    public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }
 }

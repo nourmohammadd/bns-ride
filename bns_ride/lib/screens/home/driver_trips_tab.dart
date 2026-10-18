@@ -33,8 +33,9 @@ class _DriverTripsTabState extends State<DriverTripsTab> {
   bool _showHistory = false;
 
   bool _isUpcoming(Trip t, DateTime now) =>
-      (t.status == 'OPEN' || t.status == 'FULL') &&
-      t.departureTime.isAfter(now);
+      t.status == 'IN_PROGRESS' ||
+      ((t.status == 'OPEN' || t.status == 'FULL') &&
+          t.departureTime.isAfter(now.subtract(const Duration(minutes: 60))));
 
   @override
   Widget build(BuildContext context) {

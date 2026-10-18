@@ -24,6 +24,9 @@ public class Booking {
     @Column(nullable = false)
     private String status = "CONFIRMED";
 
+    @Column(length = 20)
+    private String attendance;
+
     @Column(nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -41,4 +44,7 @@ public class Booking {
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    public String getAttendance() { return attendance; }
+    public void setAttendance(String attendance) { this.attendance = attendance; }
 }

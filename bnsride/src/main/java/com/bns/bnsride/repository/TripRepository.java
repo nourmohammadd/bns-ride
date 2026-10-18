@@ -18,6 +18,10 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
     List<Trip> findByStatusAndAvailableSeatsGreaterThanAndDepartureTimeAfterOrderByDepartureTimeAsc(
             String status, int seats, LocalDateTime after);
 
+    List<Trip> findByStatusInAndDepartureTimeBefore(List<String> statuses, LocalDateTime before);
+
+    List<Trip> findByStatusAndStartedAtBefore(String status, LocalDateTime before);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Trip t where t.id = :id")
     Optional<Trip> findByIdForUpdate(@Param("id") Long id);

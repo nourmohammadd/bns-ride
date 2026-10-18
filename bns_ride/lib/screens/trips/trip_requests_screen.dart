@@ -18,15 +18,24 @@ class TripRequestsScreen extends StatefulWidget {
 }
 
 class _TripRequestsScreenState extends State<TripRequestsScreen> {
+  late Trip _trip = widget.trip;
   List<TripBooking> _items = [];
   bool _loading = true;
-  bool _cancelling = false;
+  bool _acting = false;
   int? _busyId;
   String? _error;
 
-  bool get _canCancel =>
-      (widget.trip.status == 'OPEN' || widget.trip.status == 'FULL') &&
-      widget.trip.departureTime.isAfter(DateTime.now());
+  bool get _isOpen => _trip.status == 'OPEN' || _trip.status == 'FULL';
+  bool get _inProgress => _trip.status == 'IN_PROGRESS';
+  bool get _started => _inProgress || _trip.status == 'COMPLETED';
+
+  bool get _canStart =>
+      _isOpen &&
+      !DateTime.now().isBefore(
+        _trip.departureTime.subtract(const Duration(minutes: 30)),
+      );
+
+  bool get _canCancel => _isOpen && _trip.departureTime.isAfter(DateTime.now());
 
   @override
   void initState() {
@@ -44,13 +53,17 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     );
   }
 
+  void _snack(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final list = await ApiService.tripBookings(widget.trip.id);
+      final list = await ApiService.tripBookings(_trip.id);
       if (!mounted) return;
       setState(() => _items = list);
     } on ApiException catch (e) {
@@ -68,121 +81,130 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     }
   }
 
-  Future<void> _decide(TripBooking b, bool accept) async {
-    setState(() => _busyId = b.id);
+  // Runs an API action, shows errors as a snackbar, reloads the list after.
+  Future<void> _run(Future<void> Function() action) async {
     try {
-      if (accept) {
-        await ApiService.acceptBooking(b.id);
-      } else {
-        await ApiService.rejectBooking(b.id);
-      }
-      if (!mounted) return;
-      await _load();
+      await action();
     } on ApiException catch (e) {
       if (e.statusCode == 401) {
         await _goToLogin();
         return;
       }
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
-        await _load();
-      }
+      if (mounted) _snack(e.message);
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Cannot reach the server. Is it running?'),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busyId = null);
+      if (mounted) _snack('Cannot reach the server. Is it running?');
     }
+    if (mounted) await _load();
   }
 
-  Future<void> _cancelTrip() async {
-    final confirmed = await showDialog<bool>(
+  Future<bool> _confirm(
+    String title,
+    String body,
+    String yes, {
+    bool danger = false,
+  }) async {
+    final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Cancel this trip?'),
-        content: const Text(
-          'All pending and accepted requests for this trip will be marked as cancelled.',
-        ),
+        title: Text(title),
+        content: Text(body),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Keep trip'),
+            child: const Text('Not now'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(
-              'Cancel trip',
-              style: TextStyle(color: AppColors.error),
+            child: Text(
+              yes,
+              style: TextStyle(
+                color: danger ? AppColors.error : AppColors.primary,
+              ),
             ),
           ),
         ],
       ),
     );
-    if (confirmed != true) return;
+    return ok == true;
+  }
 
-    setState(() => _cancelling = true);
+  Future<void> _decide(TripBooking b, bool accept) async {
+    setState(() => _busyId = b.id);
+    await _run(() async {
+      if (accept) {
+        await ApiService.acceptBooking(b.id);
+      } else {
+        await ApiService.rejectBooking(b.id);
+      }
+    });
+    if (mounted) setState(() => _busyId = null);
+  }
+
+  Future<void> _start() async {
+    final ok = await _confirm(
+      'Start this trip?',
+      'Pending requests will be declined and the trip will no longer be listed for new passengers.',
+      'Start trip',
+    );
+    if (!ok) return;
+    setState(() => _acting = true);
+    await _run(() async {
+      final t = await ApiService.startTrip(_trip.id);
+      if (mounted) setState(() => _trip = t);
+    });
+    if (mounted) setState(() => _acting = false);
+  }
+
+  Future<void> _complete() async {
+    final ok = await _confirm(
+      'End this trip?',
+      'Mark the trip as completed once everyone has arrived.',
+      'End trip',
+    );
+    if (!ok) return;
+    setState(() => _acting = true);
+    await _run(() async {
+      final t = await ApiService.completeTrip(_trip.id);
+      if (mounted) setState(() => _trip = t);
+    });
+    if (mounted) setState(() => _acting = false);
+  }
+
+  Future<void> _mark(TripBooking b, String status) async {
+    setState(() => _busyId = b.id);
+    await _run(() => ApiService.setAttendance(b.id, status));
+    if (mounted) setState(() => _busyId = null);
+  }
+
+  Future<void> _cancelTrip() async {
+    final ok = await _confirm(
+      'Cancel this trip?',
+      'All pending and accepted requests for this trip will be marked as cancelled.',
+      'Cancel trip',
+      danger: true,
+    );
+    if (!ok) return;
+
+    setState(() => _acting = true);
     try {
-      await ApiService.cancelTrip(widget.trip.id);
+      await ApiService.cancelTrip(_trip.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Trip cancelled')));
+      _snack('Trip cancelled');
       Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (e.statusCode == 401) {
         await _goToLogin();
         return;
       }
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
-      }
+      if (mounted) _snack(e.message);
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Cannot reach the server. Is it running?'),
-          ),
-        );
-      }
+      if (mounted) _snack('Cannot reach the server. Is it running?');
     } finally {
-      if (mounted) setState(() => _cancelling = false);
+      if (mounted) setState(() => _acting = false);
     }
   }
 
-  Widget _statusChip(String status) {
-    Color bg;
-    Color fg;
-    String label;
-    switch (status) {
-      case 'CONFIRMED':
-        bg = AppColors.successBg;
-        fg = AppColors.green;
-        label = 'Accepted';
-        break;
-      case 'REJECTED':
-        bg = AppColors.errorBg;
-        fg = AppColors.error;
-        label = 'Rejected';
-        break;
-      case 'CANCELLED':
-        bg = AppColors.field;
-        fg = AppColors.textMuted;
-        label = 'Cancelled';
-        break;
-      default:
-        bg = const Color(0xFFFFF4E0);
-        fg = const Color(0xFFB26A00);
-        label = 'Pending';
-    }
+  Widget _chip(String label, Color bg, Color fg) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -196,8 +218,41 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     );
   }
 
+  Widget _statusChip(TripBooking b) {
+    if (b.status == 'CONFIRMED' && b.attendance == 'PICKED_UP') {
+      return _chip('Picked up', AppColors.successBg, AppColors.green);
+    }
+    if (b.status == 'CONFIRMED' && b.attendance == 'NO_SHOW') {
+      return _chip('No-show', AppColors.errorBg, AppColors.error);
+    }
+    switch (b.status) {
+      case 'CONFIRMED':
+        return _chip('Accepted', AppColors.successBg, AppColors.green);
+      case 'REJECTED':
+        return _chip('Rejected', AppColors.errorBg, AppColors.error);
+      case 'CANCELLED':
+        return _chip('Cancelled', AppColors.field, AppColors.textMuted);
+      default:
+        return _chip(
+          'Pending',
+          const Color(0xFFFFF4E0),
+          const Color(0xFFB26A00),
+        );
+    }
+  }
+
+  Widget _spinner() {
+    return const SizedBox(
+      width: 18,
+      height: 18,
+      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+    );
+  }
+
   Widget _requestItem(TripBooking b) {
     final busy = _busyId == b.id;
+    final canMark = _started && b.status == 'CONFIRMED' && b.attendance == null;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
@@ -227,7 +282,7 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
                   ),
                 ),
               ),
-              _statusChip(b.status),
+              _statusChip(b),
             ],
           ),
           if (b.status == 'PENDING') ...[
@@ -244,16 +299,31 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
                 Expanded(
                   child: FilledButton(
                     onPressed: _busyId != null ? null : () => _decide(b, true),
-                    child: busy
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('Accept'),
+                    child: busy ? _spinner() : const Text('Accept'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (canMark) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _busyId != null
+                        ? null
+                        : () => _mark(b, 'NO_SHOW'),
+                    child: const Text('No-show'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _busyId != null
+                        ? null
+                        : () => _mark(b, 'PICKED_UP'),
+                    child: busy ? _spinner() : const Text('Picked up'),
                   ),
                 ),
               ],
@@ -263,6 +333,69 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
       ),
     );
   }
+
+  Widget _tripActions() {
+    if (_inProgress) {
+      return SizedBox(
+        width: double.infinity,
+        height: 50,
+        child: FilledButton.icon(
+          onPressed: _acting ? null : _complete,
+          icon: const Icon(Icons.flag_rounded),
+          label: Text(_acting ? 'Please wait...' : 'End trip'),
+        ),
+      );
+    }
+    if (_isOpen) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: FilledButton.icon(
+              onPressed: (_acting || !_canStart) ? null : _start,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Start trip'),
+            ),
+          ),
+          if (!_canStart)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'You can start the trip 30 minutes before departure.',
+                style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+              ),
+            ),
+          if (_canCancel) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: OutlinedButton.icon(
+                onPressed: _acting ? null : _cancelTrip,
+                icon: const Icon(Icons.cancel_outlined),
+                label: const Text('Cancel this trip'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.error,
+                  side: const BorderSide(color: AppColors.error),
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+    return const SizedBox.shrink();
+  }
+
+  String? get _banner => switch (_trip.status) {
+    'CANCELLED' => 'This trip was cancelled',
+    'EXPIRED' => 'This trip expired because it was not started',
+    'COMPLETED' => 'This trip is completed',
+    'IN_PROGRESS' => 'Trip in progress',
+    _ => null,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -279,10 +412,9 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(20),
           children: [
-            TripCard(trip: widget.trip),
-            const SizedBox(height: 20),
-            if (widget.trip.status == 'CANCELLED')
-              const MessageBanner(message: 'This trip was cancelled'),
+            TripCard(trip: _trip),
+            const SizedBox(height: 16),
+            if (_banner != null) MessageBanner(message: _banner!),
             if (_error != null) MessageBanner(message: _error!),
             if (_loading && _items.isEmpty)
               const Padding(
@@ -304,27 +436,8 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
               )
             else
               ..._items.map(_requestItem),
-            if (_canCancel) ...[
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: OutlinedButton.icon(
-                  onPressed: _cancelling ? null : _cancelTrip,
-                  icon: const Icon(Icons.cancel_outlined),
-                  label: Text(
-                    _cancelling ? 'Cancelling...' : 'Cancel this trip',
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.error,
-                    side: const BorderSide(color: AppColors.error),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            const SizedBox(height: 12),
+            _tripActions(),
           ],
         ),
       ),

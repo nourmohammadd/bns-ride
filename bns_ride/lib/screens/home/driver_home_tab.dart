@@ -40,8 +40,11 @@ class DriverHomeTab extends StatelessWidget {
     final list = trips
         .where(
           (t) =>
-              (t.status == 'OPEN' || t.status == 'FULL') &&
-              t.departureTime.isAfter(now),
+              t.status == 'IN_PROGRESS' ||
+              ((t.status == 'OPEN' || t.status == 'FULL') &&
+                  t.departureTime.isAfter(
+                    now.subtract(const Duration(minutes: 60)),
+                  )),
         )
         .toList();
     list.sort((a, b) => a.departureTime.compareTo(b.departureTime));

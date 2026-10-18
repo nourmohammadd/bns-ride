@@ -4,6 +4,7 @@ public record TripBookingResponse(
         Long id,
         String status,
         String passengerName,
-        String createdAt
+        String createdAt,
+        String attendance
 ) {
 }
