@@ -9,6 +9,7 @@ import com.bns.bnsride.model.User;
 import com.bns.bnsride.repository.BookingRepository;
 import com.bns.bnsride.repository.TripRepository;
 import com.bns.bnsride.repository.UserRepository;
+import com.bns.bnsride.service.NotificationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -32,13 +33,16 @@ public class BookingController {
     private final TripRepository tripRepository;
     private final UserRepository userRepository;
     private final BookingRepository bookingRepository;
+    private final NotificationService notifications;
 
     public BookingController(TripRepository tripRepository,
                              UserRepository userRepository,
-                             BookingRepository bookingRepository) {
+                             BookingRepository bookingRepository,
+                             NotificationService notifications) {
         this.tripRepository = tripRepository;
         this.userRepository = userRepository;
         this.bookingRepository = bookingRepository;
+        this.notifications = notifications;
     }
 
     private static String directionOf(Trip t) {
@@ -168,6 +172,10 @@ public class BookingController {
         booking.setStatus("PENDING");
         bookingRepository.save(booking);
 
+        notifications.send(trip.getDriver(), "REQUEST_RECEIVED", "New seat request",
+                me.getFullName() + " requested a seat on " + NotificationService.route(trip),
+                trip.getId());
+
         return ResponseEntity.ok(toResponse(booking));
     }
 
@@ -236,6 +244,10 @@ public class BookingController {
         booking.setStatus("CANCELLED");
         bookingRepository.save(booking);
 
+        notifications.send(trip.getDriver(), "BOOKING_CANCELLED", "Booking cancelled",
+                me.getFullName() + " cancelled their seat on " + NotificationService.route(trip),
+                trip.getId());
+
         return ResponseEntity.ok(toResponse(booking));
     }
 
@@ -274,6 +286,8 @@ public class BookingController {
             if ("PENDING".equals(b.getStatus()) || "CONFIRMED".equals(b.getStatus())) {
                 b.setStatus("CANCELLED");
                 bookingRepository.save(b);
+                notifications.send(b.getPassenger(), "TRIP_CANCELLED", "Trip cancelled",
+                        "The driver cancelled " + NotificationService.route(trip), trip.getId());
             }
         }
 
@@ -349,6 +363,11 @@ public class BookingController {
         if (!accept) {
             booking.setStatus("REJECTED");
             bookingRepository.save(booking);
+
+            notifications.send(booking.getPassenger(), "REQUEST_REJECTED", "Request declined",
+                    "Your request for " + NotificationService.route(trip) + " was declined",
+                    trip.getId());
+
             return ResponseEntity.ok(toTripBooking(booking));
         }
 
@@ -359,12 +378,20 @@ public class BookingController {
         booking.setStatus("CONFIRMED");
         bookingRepository.save(booking);
 
+        notifications.send(booking.getPassenger(), "REQUEST_ACCEPTED", "Request accepted",
+                "You are in! " + NotificationService.route(trip) + ", departs "
+                        + trip.getDepartureTime().toString().replace('T', ' '),
+                trip.getId());
+
         trip.setAvailableSeats(trip.getAvailableSeats() - 1);
         if (trip.getAvailableSeats() == 0) {
             trip.setStatus("FULL");
             for (Booking other : bookingRepository.findByTripIdAndStatus(trip.getId(), "PENDING")) {
                 other.setStatus("REJECTED");
                 bookingRepository.save(other);
+
+                notifications.send(other.getPassenger(), "REQUEST_REJECTED", "Request declined",
+                        NotificationService.route(trip) + " is now full", trip.getId());
             }
         }
         tripRepository.save(trip);

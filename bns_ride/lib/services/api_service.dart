@@ -6,6 +6,7 @@ import '../models/university.dart';
 import '../models/booking.dart';
 import '../models/trip_booking.dart';
 import '../models/profile.dart';
+import '../models/app_notification.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -275,5 +276,32 @@ class ApiService {
     return _post('/bookings/$bookingId/attendance', {
       'status': status,
     }, auth: true);
+  }
+  // ---------- notifications ----------
+
+  static Future<List<AppNotification>> notifications() async {
+    final list = await _getList('/notifications', auth: true);
+    return list
+        .map((e) => AppNotification.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  static Future<int> unreadCount() async {
+    final response = await http
+        .get(
+          Uri.parse('$baseUrl/notifications/unread-count'),
+          headers: _headers(auth: true),
+        )
+        .timeout(const Duration(seconds: 10));
+    final data = _handle(response);
+    return data is Map<String, dynamic> ? (data['count'] as num).toInt() : 0;
+  }
+
+  static Future<void> markAllNotificationsRead() async {
+    await _post('/notifications/read-all', {}, auth: true);
+  }
+
+  static Future<void> markNotificationRead(int id) async {
+    await _post('/notifications/$id/read', {}, auth: true);
   }
 }

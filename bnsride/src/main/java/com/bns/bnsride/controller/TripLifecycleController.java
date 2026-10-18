@@ -7,6 +7,7 @@ import com.bns.bnsride.model.User;
 import com.bns.bnsride.repository.BookingRepository;
 import com.bns.bnsride.repository.TripRepository;
 import com.bns.bnsride.repository.UserRepository;
+import com.bns.bnsride.service.NotificationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -28,13 +29,16 @@ public class TripLifecycleController {
     private final TripRepository tripRepository;
     private final UserRepository userRepository;
     private final BookingRepository bookingRepository;
+    private final NotificationService notifications;
 
     public TripLifecycleController(TripRepository tripRepository,
                                    UserRepository userRepository,
-                                   BookingRepository bookingRepository) {
+                                   BookingRepository bookingRepository,
+                                   NotificationService notifications) {
         this.tripRepository = tripRepository;
         this.userRepository = userRepository;
         this.bookingRepository = bookingRepository;
+        this.notifications = notifications;
     }
 
     private static ResponseEntity<?> error(HttpStatus status, String message) {
@@ -74,6 +78,12 @@ public class TripLifecycleController {
         for (Booking b : bookingRepository.findByTripIdAndStatus(id, "PENDING")) {
             b.setStatus("REJECTED");
             bookingRepository.save(b);
+            notifications.send(b.getPassenger(), "REQUEST_REJECTED", "Request declined",
+                    NotificationService.route(trip) + " has already started", trip.getId());
+        }
+        for (Booking b : bookingRepository.findByTripIdAndStatus(id, "CONFIRMED")) {
+            notifications.send(b.getPassenger(), "TRIP_STARTED", "Your trip has started",
+                    "The driver started " + NotificationService.route(trip), trip.getId());
         }
 
         return ResponseEntity.ok(TripController.toResponse(trip));
@@ -104,6 +114,11 @@ public class TripLifecycleController {
         trip.setStatus("COMPLETED");
         trip.setCompletedAt(LocalDateTime.now());
         tripRepository.save(trip);
+
+        for (Booking b : bookingRepository.findByTripIdAndStatus(id, "CONFIRMED")) {
+            notifications.send(b.getPassenger(), "TRIP_COMPLETED", "Trip completed",
+                    NotificationService.route(trip) + " is complete. Thanks for riding!", trip.getId());
+        }
 
         return ResponseEntity.ok(TripController.toResponse(trip));
     }

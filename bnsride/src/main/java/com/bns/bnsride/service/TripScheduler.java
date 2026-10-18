@@ -21,10 +21,14 @@ public class TripScheduler {
 
     private final TripRepository tripRepository;
     private final BookingRepository bookingRepository;
+    private final NotificationService notifications;
 
-    public TripScheduler(TripRepository tripRepository, BookingRepository bookingRepository) {
+    public TripScheduler(TripRepository tripRepository,
+                         BookingRepository bookingRepository,
+                         NotificationService notifications) {
         this.tripRepository = tripRepository;
         this.bookingRepository = bookingRepository;
+        this.notifications = notifications;
     }
 
     @Scheduled(fixedDelay = 60_000, initialDelay = 10_000)
@@ -36,10 +40,16 @@ public class TripScheduler {
                 List.of("OPEN", "FULL"), now.minusMinutes(START_GRACE_MINUTES))) {
             t.setStatus("EXPIRED");
             tripRepository.save(t);
+
+            notifications.send(t.getDriver(), "TRIP_EXPIRED", "Trip expired",
+                    NotificationService.route(t) + " was not started and has expired", t.getId());
+
             for (Booking b : bookingRepository.findByTripIdOrderByCreatedAtAsc(t.getId())) {
                 if ("PENDING".equals(b.getStatus()) || "CONFIRMED".equals(b.getStatus())) {
                     b.setStatus("CANCELLED");
                     bookingRepository.save(b);
+                    notifications.send(b.getPassenger(), "TRIP_EXPIRED", "Trip expired",
+                            NotificationService.route(t) + " was never started by the driver", t.getId());
                 }
             }
         }
