@@ -5,6 +5,7 @@ import 'session_service.dart';
 import '../models/university.dart';
 import '../models/booking.dart';
 import '../models/trip_booking.dart';
+import '../models/profile.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -201,5 +202,57 @@ class ApiService {
 
   static Future<Map<String, dynamic>> cancelBooking(int bookingId) {
     return _post('/bookings/$bookingId/cancel', {}, auth: true);
+  }
+
+  // ---------- profile ----------
+
+  static Map<String, String> get authHeaders => _headers(auth: true);
+
+  static String photoUrl(int userId, int version) =>
+      '$baseUrl/users/$userId/photo?v=$version';
+
+  static Future<Profile> profile() async {
+    final response = await http
+        .get(Uri.parse('$baseUrl/profile'), headers: _headers(auth: true))
+        .timeout(const Duration(seconds: 15));
+    return Profile.fromJson(_handle(response) as Map<String, dynamic>);
+  }
+
+  static Future<Profile> updateProfile({
+    required String fullName,
+    required String phone,
+  }) async {
+    final data = await _post('/profile', {
+      'fullName': fullName,
+      'phone': phone,
+    }, auth: true);
+    return Profile.fromJson(data);
+  }
+
+  static Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _post('/profile/password', {
+      'currentPassword': currentPassword,
+      'newPassword': newPassword,
+    }, auth: true);
+  }
+
+  static Future<Profile> uploadPhoto(String path) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/profile/photo'),
+    );
+    request.headers.addAll(_headers(auth: true)..remove('Content-Type'));
+    request.files.add(await http.MultipartFile.fromPath('file', path));
+    final streamed = await request.send().timeout(const Duration(seconds: 30));
+    final response = await http.Response.fromStream(streamed);
+    return Profile.fromJson(_handle(response) as Map<String, dynamic>);
+  }
+
+  static Future<Profile> removePhoto() async {
+    final data = await _post('/profile/photo/delete', {}, auth: true);
+    return Profile.fromJson(data);
   }
 }

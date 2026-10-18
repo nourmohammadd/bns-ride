@@ -23,6 +23,12 @@ public class User {
 
     private String gender;
 
+    private String phone;
+
+    private String photoFile;
+
+    private LocalDateTime createdAt = LocalDateTime.now();
+
     @Column(nullable = false)
     private String role;
 
@@ -70,4 +76,13 @@ public class User {
 
     public int getVerificationAttempts() { return verificationAttempts; }
     public void setVerificationAttempts(int verificationAttempts) { this.verificationAttempts = verificationAttempts; }
+
+        public String getPhone() { return phone; }
+    public void setPhone(String phone) { this.phone = phone; }
+
+    public String getPhotoFile() { return photoFile; }
+    public void setPhotoFile(String photoFile) { this.photoFile = photoFile; }
+
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }
