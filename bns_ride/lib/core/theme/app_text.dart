@@ -20,4 +20,24 @@ class AppText {
     color: AppColors.textMuted,
     height: 1.4,
   );
+
+  static const heading = TextStyle(
+    fontSize: 18,
+    fontWeight: FontWeight.w800,
+    color: AppColors.textDark,
+  );
+
+  static const cardTitle = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w700,
+    color: AppColors.textDark,
+  );
+
+  static const body = TextStyle(
+    fontSize: 14.5,
+    color: AppColors.textDark,
+    height: 1.4,
+  );
+
+  static const caption = TextStyle(fontSize: 12, color: AppColors.textMuted);
 }

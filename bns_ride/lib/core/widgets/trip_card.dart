@@ -1,12 +1,25 @@
 import 'package:flutter/material.dart';
 import '../../models/trip.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_text.dart';
 import '../utils/format.dart';
+import 'app_card.dart';
+import 'status_chip.dart';
 
 class TripCard extends StatelessWidget {
   final Trip trip;
+  final bool showDriver;
+  final Widget? footer;
+  final VoidCallback? onTap;
 
-  const TripCard({super.key, required this.trip});
+  const TripCard({
+    super.key,
+    required this.trip,
+    this.showDriver = false,
+    this.footer,
+    this.onTap,
+  });
 
   Widget _stop(Color color, String text) {
     return Row(
@@ -22,49 +35,40 @@ class TripCard extends StatelessWidget {
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontWeight: FontWeight.w700,
-              color: AppColors.textDark,
-              fontSize: 15,
-            ),
+            style: AppText.cardTitle,
           ),
         ),
       ],
     );
   }
 
-  Widget _chip(String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: AppColors.field,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: AppColors.textDark,
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
+    final statusLabel = switch (trip.status) {
+      'OPEN' => 'Open',
+      'FULL' => 'Full',
+      'CANCELLED' => 'Cancelled',
+      _ => trip.status,
+    };
+    final statusKind = switch (trip.status) {
+      'OPEN' => ChipKind.success,
+      'FULL' => ChipKind.warning,
+      _ => ChipKind.neutral,
+    };
+
+    return AppCard(
+      onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
+              const Icon(
+                Icons.schedule_rounded,
+                size: 16,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   'Departs ${formatTripTime(trip.departureTime)}',
@@ -76,27 +80,14 @@ class TripCard extends StatelessWidget {
                 ),
               ),
               if (trip.femaleOnly)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFCE4EC),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Text(
-                    'Female only',
-                    style: TextStyle(
-                      color: Color(0xFFC2185B),
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                const StatusChip(
+                  label: 'Female only',
+                  kind: ChipKind.pink,
+                  icon: Icons.female_rounded,
                 ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.lg),
           _stop(AppColors.primary, trip.fromLocation),
           Container(
             margin: const EdgeInsets.only(left: 4),
@@ -105,23 +96,65 @@ class TripCard extends StatelessWidget {
             color: AppColors.border,
           ),
           _stop(AppColors.green, trip.toLocation),
-          const SizedBox(height: 14),
-          Row(
+          const SizedBox(height: AppSpacing.lg),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              _chip('${trip.availableSeats} / ${trip.totalSeats} seats'),
-              const SizedBox(width: 8),
-              _chip(switch (trip.status) {
-                'OPEN' => 'Open',
-                'FULL' => 'Full',
-                'CANCELLED' => 'Cancelled',
-                _ => trip.status,
-              }),
-              if (trip.universityName != null) ...[
-                const SizedBox(width: 8),
-                Flexible(child: _chip(trip.universityName!)),
-              ],
+              StatusChip(
+                label: '${trip.availableSeats} / ${trip.totalSeats} seats',
+                icon: Icons.event_seat_outlined,
+              ),
+              StatusChip(label: statusLabel, kind: statusKind),
+              StatusChip(
+                label: trip.isToUniversity
+                    ? 'To university'
+                    : 'From university',
+                kind: ChipKind.info,
+              ),
+              if (trip.universityName != null)
+                StatusChip(
+                  label: trip.universityName!,
+                  icon: Icons.school_outlined,
+                ),
             ],
           ),
+          if (showDriver) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+              child: Divider(),
+            ),
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 14,
+                  backgroundColor: AppColors.infoBg,
+                  child: Text(
+                    trip.driverName.isNotEmpty
+                        ? trip.driverName[0].toUpperCase()
+                        : '?',
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    trip.driverName,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.body,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (footer != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            footer!,
+          ],
         ],
       ),
     );
