@@ -4,9 +4,11 @@ import 'core/theme/app_theme.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'services/session_service.dart';
+import 'services/push_service.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await PushService.init();
   runApp(const BnsRideApp());
 }
 
@@ -32,7 +34,10 @@ class StartupGate extends StatefulWidget {
 }
 
 class _StartupGateState extends State<StartupGate> {
-  late final Future<Session?> _session = SessionService.load();
+  late final Future<Session?> _session = SessionService.load().then((s) {
+    if (s != null) PushService.register();
+    return s;
+  });
 
   @override
   Widget build(BuildContext context) {

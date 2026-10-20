@@ -127,7 +127,7 @@ class _PassengerHomeTabState extends State<PassengerHomeTab> {
                 ),
                 const SizedBox(width: AppSpacing.md),
                 _quickAction(
-                  Icons.confirmation_number_outlined,
+                  Icons.commute_outlined,
                   'My rides',
                   () => widget.onGoTo(2),
                 ),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
-enum ChipKind { success, warning, danger, neutral, info, pink }
+enum ChipKind { success, warning, danger, neutral, info, pink, gold }
 
 class StatusChip extends StatelessWidget {
   final String label;
@@ -19,8 +19,9 @@ class StatusChip extends StatelessWidget {
     ChipKind.success => AppColors.successBg,
     ChipKind.warning => AppColors.warningBg,
     ChipKind.danger => AppColors.errorBg,
-    ChipKind.info => AppColors.infoBg,
+    ChipKind.info => AppColors.primarySoft,
     ChipKind.pink => AppColors.pinkBg,
+    ChipKind.gold => AppColors.accentSoft,
     ChipKind.neutral => AppColors.field,
   };
 
@@ -28,15 +29,16 @@ class StatusChip extends StatelessWidget {
     ChipKind.success => AppColors.green,
     ChipKind.warning => AppColors.warning,
     ChipKind.danger => AppColors.error,
-    ChipKind.info => AppColors.info,
+    ChipKind.info => AppColors.primary,
     ChipKind.pink => AppColors.pink,
+    ChipKind.gold => AppColors.accentDark,
     ChipKind.neutral => AppColors.textDark,
   };
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
         color: _bg,
         borderRadius: BorderRadius.circular(20),
@@ -57,6 +59,7 @@ class StatusChip extends StatelessWidget {
                 color: _fg,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
+                letterSpacing: 0.1,
               ),
             ),
           ),

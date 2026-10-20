@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 
 class BnsTextField extends StatefulWidget {
@@ -31,7 +32,7 @@ class _BnsTextFieldState extends State<BnsTextField> {
 
   OutlineInputBorder _border(Color color, {double width = 1}) {
     return OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       borderSide: BorderSide(color: color, width: width),
     );
   }
@@ -51,18 +52,24 @@ class _BnsTextFieldState extends State<BnsTextField> {
           onSubmitted: widget.onSubmitted,
           autocorrect: false,
           enableSuggestions: !widget.isPassword,
-          style: const TextStyle(fontSize: 15, color: AppColors.textDark),
+          cursorColor: AppColors.primary,
+          style: const TextStyle(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textDark,
+          ),
           decoration: InputDecoration(
             hintText: widget.hint,
             hintStyle: const TextStyle(
               color: AppColors.textMuted,
-              fontSize: 14,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w400,
             ),
             filled: true,
             fillColor: AppColors.field,
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 16,
+              horizontal: 18,
+              vertical: 18,
             ),
             border: _border(Colors.transparent),
             enabledBorder: _border(Colors.transparent),

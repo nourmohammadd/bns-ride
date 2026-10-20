@@ -20,3 +20,5 @@ spring.mail.properties.mail.smtp.starttls.enable=true
 
 # DEV ONLY: prints the verification code in the server log. Remove before delivery.
 app.dev-log-otp=true
+
+app.firebase.credentials

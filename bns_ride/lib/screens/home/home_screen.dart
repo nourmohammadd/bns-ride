@@ -11,6 +11,7 @@ import '../trips/trip_requests_screen.dart';
 import 'driver_home_tab.dart';
 import 'driver_trips_tab.dart';
 import 'passenger_home_tab.dart';
+import '../../services/push_service.dart';
 
 class HomeScreen extends StatefulWidget {
   final String fullName;
@@ -39,6 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _logout() async {
+    await PushService.unregister();
     await SessionService.clear();
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
@@ -175,8 +177,8 @@ class _HomeScreenState extends State<HomeScreen> {
         label: 'Search',
       ),
       NavigationDestination(
-        icon: Icon(Icons.confirmation_number_outlined),
-        selectedIcon: Icon(Icons.confirmation_number_rounded),
+        icon: Icon(Icons.commute_outlined),
+        selectedIcon: Icon(Icons.commute_rounded),
         label: 'My rides',
       ),
       NavigationDestination(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'notification_bell.dart';
 
 class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
   const BrandAppBar({super.key});
@@ -16,6 +17,7 @@ class BrandAppBar extends StatelessWidget implements PreferredSizeWidget {
           Text('BNS Ride', style: TextStyle(fontWeight: FontWeight.w800)),
         ],
       ),
+      actions: const [NotificationBell(), SizedBox(width: 4)],
     );
   }
 }

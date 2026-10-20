@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "646406357003",
+    "project_id": "bns-ride",
+    "storage_bucket": "bns-ride.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:646406357003:android:277b4261a5a887970b470e",
+        "android_client_info": {
+          "package_name": "com.example.bns_ride"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCnmlKoh99pbW1ubYGQP7dIPioLKDuFVic"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

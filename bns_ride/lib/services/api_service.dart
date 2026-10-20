@@ -304,4 +304,14 @@ class ApiService {
   static Future<void> markNotificationRead(int id) async {
     await _post('/notifications/$id/read', {}, auth: true);
   }
+
+  // ---------- devices (push) ----------
+
+  static Future<void> registerDevice(String token) async {
+    await _post('/devices', {'token': token}, auth: true);
+  }
+
+  static Future<void> unregisterDevice(String token) async {
+    await _post('/devices/unregister', {'token': token}, auth: true);
+  }
 }

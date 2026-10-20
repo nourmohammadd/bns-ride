@@ -10,6 +10,7 @@ import '../home/home_screen.dart';
 import 'register_screen.dart';
 import 'verify_screen.dart';
 import '../../services/session_service.dart';
+import '../../services/push_service.dart';
 
 class LoginScreen extends StatefulWidget {
   final String? initialEmail;
@@ -61,6 +62,7 @@ class _LoginScreenState extends State<LoginScreen> {
         fullName: data['fullName'] as String,
         role: data['role'] as String,
       );
+      PushService.register();
       if (!mounted) return;
       Navigator.pushReplacement(
         context,

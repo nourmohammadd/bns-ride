@@ -72,7 +72,7 @@ public class Trip {
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
 
-        public University getUniversity() { return university; }
+    public University getUniversity() { return university; }
     public void setUniversity(University university) { this.university = university; }
 
     public String getDirection() { return direction; }

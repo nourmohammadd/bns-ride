@@ -32,7 +32,7 @@ public class SecurityConfig {
             .exceptionHandling(e -> e.authenticationEntryPoint(
                     new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/hello", "/api/auth/**", "/api/universities").permitAll()
+                .requestMatchers("/api/hello", "/api/auth/**", "/api/universities", "/error").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/trips").hasRole("DRIVER")
                 .requestMatchers("/api/trips/mine").hasRole("DRIVER")
                 .anyRequest().authenticated()
