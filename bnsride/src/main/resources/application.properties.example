@@ -22,3 +22,5 @@ spring.mail.properties.mail.smtp.starttls.enable=true
 app.dev-log-otp=true
 
 app.firebase.credentials
+app.admin.email=admin@bnsride.local
+app.admin.password=CHANGE_ME_12_CHARS_MIN

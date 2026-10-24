@@ -224,6 +224,14 @@ public class AuthController {
 
         User user = found.get();
 
+        if (user.isSuspended()) {
+            String why = user.getSuspendedReason();
+            String message = "Your account has been suspended"
+                    + (why == null || why.isBlank() ? "" : ": " + why);
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", message, "code", "ACCOUNT_SUSPENDED"));
+        }
+
         if (!user.isVerified()) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("error", "Email not verified", "code", "EMAIL_NOT_VERIFIED"));

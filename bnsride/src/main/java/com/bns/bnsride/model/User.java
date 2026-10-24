@@ -37,6 +37,13 @@ public class User {
     private University university;
 
     private boolean verified = false;
+    @Column(length = 20)
+    private String status = "ACTIVE";
+
+    @Column(length = 300)
+    private String suspendedReason;
+
+    private LocalDateTime suspendedAt;
 
     private int ratingCount = 0;
 
@@ -106,4 +113,15 @@ public class User {
         if (ratingCount < 3) return null;
         return Math.round(ratingTotal * 10.0 / ratingCount) / 10.0;
     }
+
+        public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
+    public String getSuspendedReason() { return suspendedReason; }
+    public void setSuspendedReason(String suspendedReason) { this.suspendedReason = suspendedReason; }
+
+    public LocalDateTime getSuspendedAt() { return suspendedAt; }
+    public void setSuspendedAt(LocalDateTime suspendedAt) { this.suspendedAt = suspendedAt; }
+
+    public boolean isSuspended() { return "SUSPENDED".equals(status); }
 }

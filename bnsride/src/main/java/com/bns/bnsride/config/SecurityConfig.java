@@ -1,5 +1,6 @@
 package com.bns.bnsride.config;
 
+import com.bns.bnsride.repository.UserRepository;
 import com.bns.bnsride.security.JwtAuthFilter;
 import com.bns.bnsride.security.JwtService;
 import org.springframework.context.annotation.Bean;
@@ -25,7 +26,9 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtService jwtService) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http,
+                                           JwtService jwtService,
+                                           UserRepository userRepository) throws Exception {
         http
             .csrf(csrf -> csrf.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -33,11 +36,14 @@ public class SecurityConfig {
                     new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/hello", "/api/auth/**", "/api/universities", "/error").permitAll()
+                // the admin pages are static files; all their data comes from /api/admin/**
+                .requestMatchers("/admin", "/admin/**").permitAll()
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/trips").hasRole("DRIVER")
                 .requestMatchers("/api/trips/mine").hasRole("DRIVER")
                 .anyRequest().authenticated()
             )
-            .addFilterBefore(new JwtAuthFilter(jwtService),
+            .addFilterBefore(new JwtAuthFilter(jwtService, userRepository),
                     UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
