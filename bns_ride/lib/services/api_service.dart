@@ -7,6 +7,7 @@ import '../models/booking.dart';
 import '../models/trip_booking.dart';
 import '../models/profile.dart';
 import '../models/app_notification.dart';
+import '../models/rating_target.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -313,5 +314,27 @@ class ApiService {
 
   static Future<void> unregisterDevice(String token) async {
     await _post('/devices/unregister', {'token': token}, auth: true);
+  }
+
+  // ---------- ratings ----------
+
+  static Future<List<RatingTarget>> ratingTargets(int tripId) async {
+    final list = await _getList('/trips/$tripId/rating-targets', auth: true);
+    return list
+        .map((e) => RatingTarget.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  static Future<void> submitRating({
+    required int tripId,
+    required int rateeId,
+    required int score,
+    String? comment,
+  }) async {
+    await _post('/trips/$tripId/ratings', {
+      'rateeId': rateeId,
+      'score': score,
+      'comment': comment ?? '',
+    }, auth: true);
   }
 }

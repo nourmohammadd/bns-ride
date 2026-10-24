@@ -38,6 +38,12 @@ public class User {
 
     private boolean verified = false;
 
+    private int ratingCount = 0;
+
+    private int ratingTotal = 0;
+
+    private int noShowCount = 0;
+
     private String verificationCodeHash;
 
     private LocalDateTime verificationExpiresAt;
@@ -85,4 +91,19 @@ public class User {
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+        public int getRatingCount() { return ratingCount; }
+    public void setRatingCount(int ratingCount) { this.ratingCount = ratingCount; }
+
+    public int getRatingTotal() { return ratingTotal; }
+    public void setRatingTotal(int ratingTotal) { this.ratingTotal = ratingTotal; }
+
+    public int getNoShowCount() { return noShowCount; }
+    public void setNoShowCount(int noShowCount) { this.noShowCount = noShowCount; }
+
+    // null until the user has at least 3 ratings
+    public Double averageRating() {
+        if (ratingCount < 3) return null;
+        return Math.round(ratingTotal * 10.0 / ratingCount) / 10.0;
+    }
 }

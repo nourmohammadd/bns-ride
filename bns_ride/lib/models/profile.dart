@@ -11,6 +11,8 @@ class Profile {
   final int photoVersion;
   final String? memberSince;
   final int count;
+  final double? ratingAverage;
+  final int ratingCount;
 
   const Profile({
     required this.id,
@@ -25,6 +27,8 @@ class Profile {
     required this.photoVersion,
     required this.memberSince,
     required this.count,
+    this.ratingAverage,
+    this.ratingCount = 0,
   });
 
   factory Profile.fromJson(Map<String, dynamic> j) {
@@ -41,6 +45,8 @@ class Profile {
       photoVersion: (j['photoVersion'] as num?)?.toInt() ?? 0,
       memberSince: j['memberSince'] as String?,
       count: (j['count'] as num?)?.toInt() ?? 0,
+      ratingAverage: (j['ratingAverage'] as num?)?.toDouble(),
+      ratingCount: (j['ratingCount'] as num?)?.toInt() ?? 0,
     );
   }
 }

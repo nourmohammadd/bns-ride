@@ -6,6 +6,7 @@ import '../theme/app_text.dart';
 import '../utils/format.dart';
 import 'app_card.dart';
 import 'status_chip.dart';
+import 'rating_badge.dart';
 
 class TripCard extends StatelessWidget {
   final Trip trip;
@@ -47,12 +48,16 @@ class TripCard extends StatelessWidget {
     final statusLabel = switch (trip.status) {
       'OPEN' => 'Open',
       'FULL' => 'Full',
+      'IN_PROGRESS' => 'In progress',
+      'COMPLETED' => 'Completed',
       'CANCELLED' => 'Cancelled',
+      'EXPIRED' => 'Expired',
       _ => trip.status,
     };
     final statusKind = switch (trip.status) {
       'OPEN' => ChipKind.success,
       'FULL' => ChipKind.warning,
+      'IN_PROGRESS' => ChipKind.info,
       _ => ChipKind.neutral,
     };
 
@@ -147,6 +152,11 @@ class TripCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppText.body,
                   ),
+                ),
+                const SizedBox(width: 8),
+                RatingBadge(
+                  rating: trip.driverRating,
+                  count: trip.driverRatingCount,
                 ),
               ],
             ),

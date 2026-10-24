@@ -109,7 +109,9 @@ public class ProfileController {
                 hasPhoto,
                 version,
                 u.getCreatedAt() == null ? null : u.getCreatedAt().toLocalDate().toString(),
-                count
+                count,
+                u.averageRating(),
+                u.getRatingCount()
         );
     }
 

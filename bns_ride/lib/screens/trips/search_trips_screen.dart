@@ -215,7 +215,7 @@ class _SearchTripsScreenState extends State<SearchTripsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TripCard(trip: t),
+          TripCard(trip: t, showDriver: true),
           const SizedBox(height: 8),
           Row(
             children: [

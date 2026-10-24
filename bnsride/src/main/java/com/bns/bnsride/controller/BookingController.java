@@ -62,13 +62,18 @@ public class BookingController {
         );
     }
 
-    private static TripBookingResponse toTripBooking(Booking b) {
+    static TripBookingResponse toTripBooking(Booking b) {
+        User p = b.getPassenger();
         return new TripBookingResponse(
                 b.getId(),
                 b.getStatus(),
-                b.getPassenger().getFullName(),
+                p.getFullName(),
                 b.getCreatedAt().toString(),
-                b.getAttendance()
+                b.getAttendance(),
+                p.getId(),
+                p.averageRating(),
+                p.getRatingCount(),
+                p.getNoShowCount()
         );
     }
 

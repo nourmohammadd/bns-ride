@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/message_banner.dart';
+import '../../core/widgets/rating_badge.dart';
 import '../../core/widgets/trip_card.dart';
 import '../../models/trip.dart';
 import '../../models/trip_booking.dart';
 import '../../services/api_service.dart';
 import '../../services/session_service.dart';
 import '../auth/login_screen.dart';
+import '../rating/rate_trip_screen.dart';
 
 class TripRequestsScreen extends StatefulWidget {
   final Trip trip;
@@ -176,6 +178,18 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     if (mounted) setState(() => _busyId = null);
   }
 
+  Future<void> _openRating() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RateTripScreen(
+          tripId: _trip.id,
+          routeLabel: '${_trip.fromLocation} to ${_trip.toLocation}',
+        ),
+      ),
+    );
+  }
+
   Future<void> _cancelTrip() async {
     final ok = await _confirm(
       'Cancel this trip?',
@@ -249,6 +263,25 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     );
   }
 
+  Widget _reputation(TripBooking b) {
+    return Row(
+      children: [
+        RatingBadge(rating: b.passengerRating, count: b.passengerRatingCount),
+        if (b.passengerNoShows > 0) ...[
+          const SizedBox(width: 12),
+          Text(
+            '${b.passengerNoShows} no-show${b.passengerNoShows == 1 ? '' : 's'}',
+            style: const TextStyle(
+              color: AppColors.error,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _requestItem(TripBooking b) {
     final busy = _busyId == b.id;
     final canMark = _started && b.status == 'CONFIRMED' && b.attendance == null;
@@ -284,6 +317,11 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
               ),
               _statusChip(b),
             ],
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(left: 32),
+            child: _reputation(b),
           ),
           if (b.status == 'PENDING') ...[
             const SizedBox(height: 12),
@@ -343,6 +381,24 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
           onPressed: _acting ? null : _complete,
           icon: const Icon(Icons.flag_rounded),
           label: Text(_acting ? 'Please wait...' : 'End trip'),
+        ),
+      );
+    }
+    if (_trip.status == 'COMPLETED') {
+      final canRate = _items.any((b) => b.attendance == 'PICKED_UP');
+      if (!canRate) {
+        return const Text(
+          'Mark the passengers who rode with you as "Picked up" to rate them.',
+          style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+        );
+      }
+      return SizedBox(
+        width: double.infinity,
+        height: 50,
+        child: FilledButton.icon(
+          onPressed: _openRating,
+          icon: const Icon(Icons.star_rounded),
+          label: const Text('Rate passengers'),
         ),
       );
     }

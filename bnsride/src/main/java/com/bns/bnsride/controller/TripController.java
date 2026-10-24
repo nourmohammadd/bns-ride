@@ -46,6 +46,7 @@ public class TripController {
     public static TripResponse toResponse(Trip t) {
         University u = t.getUniversity();
         String direction = t.getDirection() == null ? TO_UNI : t.getDirection();
+        User d = t.getDriver();
         return new TripResponse(
                 t.getId(),
                 t.getFromLocation(),
@@ -55,10 +56,13 @@ public class TripController {
                 t.getAvailableSeats(),
                 t.isFemaleOnly(),
                 t.getStatus(),
-                t.getDriver().getFullName(),
+                d.getFullName(),
                 u == null ? null : u.getId(),
                 u == null ? null : u.getName(),
-                direction
+                direction,
+                d.getId(),
+                d.averageRating(),
+                d.getRatingCount()
         );
     }
 

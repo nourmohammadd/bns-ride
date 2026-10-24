@@ -6,6 +6,8 @@ import '../../models/booking.dart';
 import '../../services/api_service.dart';
 import '../../services/session_service.dart';
 import '../auth/login_screen.dart';
+import '../../core/widgets/link_row.dart';
+import '../rating/rate_trip_screen.dart';
 
 class MyBookingsScreen extends StatefulWidget {
   const MyBookingsScreen({super.key});
@@ -150,7 +152,28 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TripCard(trip: b.trip),
+          TripCard(
+            trip: b.trip,
+            showDriver: true,
+            footer: (b.status == 'CONFIRMED' && b.trip.status == 'COMPLETED')
+                ? InkWell(
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RateTripScreen(
+                          tripId: b.trip.id,
+                          routeLabel:
+                              '${b.trip.fromLocation} to ${b.trip.toLocation}',
+                        ),
+                      ),
+                    ),
+                    child: const LinkRow(
+                      icon: Icons.star_outline_rounded,
+                      label: 'Rate your ride',
+                    ),
+                  )
+                : null,
+          ),
           const SizedBox(height: 8),
           Row(
             children: [

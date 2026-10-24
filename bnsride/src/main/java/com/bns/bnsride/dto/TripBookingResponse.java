@@ -5,6 +5,10 @@ public record TripBookingResponse(
         String status,
         String passengerName,
         String createdAt,
-        String attendance
+        String attendance,
+        Long passengerId,
+        Double passengerRating,
+        int passengerRatingCount,
+        int passengerNoShows
 ) {
 }

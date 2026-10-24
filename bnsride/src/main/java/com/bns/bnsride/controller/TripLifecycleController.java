@@ -1,6 +1,5 @@
 package com.bns.bnsride.controller;
 
-import com.bns.bnsride.dto.TripBookingResponse;
 import com.bns.bnsride.model.Booking;
 import com.bns.bnsride.model.Trip;
 import com.bns.bnsride.model.User;
@@ -18,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -115,9 +115,15 @@ public class TripLifecycleController {
         trip.setCompletedAt(LocalDateTime.now());
         tripRepository.save(trip);
 
-        for (Booking b : bookingRepository.findByTripIdAndStatus(id, "CONFIRMED")) {
+        List<Booking> riders = bookingRepository.findByTripIdAndStatus(id, "CONFIRMED");
+        for (Booking b : riders) {
             notifications.send(b.getPassenger(), "TRIP_COMPLETED", "Trip completed",
-                    NotificationService.route(trip) + " is complete. Thanks for riding!", trip.getId());
+                    NotificationService.route(trip) + " is complete. Rate your driver from My rides",
+                    trip.getId());
+        }
+        if (!riders.isEmpty()) {
+            notifications.send(trip.getDriver(), "TRIP_COMPLETED", "Trip completed",
+                    "Mark who rode with you, then rate your passengers", trip.getId());
         }
 
         return ResponseEntity.ok(TripController.toResponse(trip));
@@ -156,15 +162,18 @@ public class TripLifecycleController {
             return error(HttpStatus.BAD_REQUEST, "Only accepted passengers can be marked");
         }
 
+        String previous = booking.getAttendance();
+        User passenger = booking.getPassenger();
+        if (value.equals("NO_SHOW") && !"NO_SHOW".equals(previous)) {
+            passenger.setNoShowCount(passenger.getNoShowCount() + 1);
+        } else if (!value.equals("NO_SHOW") && "NO_SHOW".equals(previous)) {
+            passenger.setNoShowCount(Math.max(0, passenger.getNoShowCount() - 1));
+        }
+
         booking.setAttendance(value);
         bookingRepository.save(booking);
+        userRepository.save(passenger);
 
-        return ResponseEntity.ok(new TripBookingResponse(
-                booking.getId(),
-                booking.getStatus(),
-                booking.getPassenger().getFullName(),
-                booking.getCreatedAt().toString(),
-                booking.getAttendance()
-        ));
+        return ResponseEntity.ok(BookingController.toTripBooking(booking));
     }
 }

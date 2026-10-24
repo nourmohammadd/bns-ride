@@ -11,6 +11,9 @@ class Trip {
   final int? universityId;
   final String? universityName;
   final String direction;
+  final int? driverId;
+  final double? driverRating;
+  final int driverRatingCount;
 
   const Trip({
     required this.id,
@@ -25,6 +28,9 @@ class Trip {
     this.universityId,
     this.universityName,
     this.direction = 'TO_UNIVERSITY',
+    this.driverId,
+    this.driverRating,
+    this.driverRatingCount = 0,
   });
 
   bool get isToUniversity => direction == 'TO_UNIVERSITY';
@@ -43,6 +49,9 @@ class Trip {
       universityId: (j['universityId'] as num?)?.toInt(),
       universityName: j['universityName'] as String?,
       direction: (j['direction'] as String?) ?? 'TO_UNIVERSITY',
+      driverId: (j['driverId'] as num?)?.toInt(),
+      driverRating: (j['driverRating'] as num?)?.toDouble(),
+      driverRatingCount: (j['driverRatingCount'] as num?)?.toInt() ?? 0,
     );
   }
 }

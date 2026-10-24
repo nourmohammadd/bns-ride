@@ -266,6 +266,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 label: _isDriver ? 'Driver' : 'Passenger',
                 kind: ChipKind.success,
               ),
+              StatusChip(
+                label: p.ratingAverage != null
+                    ? '${p.ratingAverage!.toStringAsFixed(1)} · ${p.ratingCount} ratings'
+                    : (p.ratingCount == 0
+                          ? 'New · no ratings yet'
+                          : '${p.ratingCount} rating${p.ratingCount == 1 ? '' : 's'}'),
+                kind: ChipKind.warning,
+                icon: Icons.star_rounded,
+              ),
               if (p.verified)
                 const StatusChip(
                   label: 'Verified student',

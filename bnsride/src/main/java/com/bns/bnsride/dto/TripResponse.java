@@ -12,6 +12,9 @@ public record TripResponse(
         String driverName,
         Long universityId,
         String universityName,
-        String direction
+        String direction,
+        Long driverId,
+        Double driverRating,
+        int driverRatingCount
 ) {
 }

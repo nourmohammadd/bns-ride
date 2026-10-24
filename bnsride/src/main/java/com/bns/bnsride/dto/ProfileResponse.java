@@ -12,6 +12,8 @@ public record ProfileResponse(
         boolean hasPhoto,
         long photoVersion,
         String memberSince,
-        int count
+        int count,
+        Double ratingAverage,
+        int ratingCount
 ) {
 }
