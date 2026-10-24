@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text.dart';
 import '../../core/utils/format.dart';
@@ -8,6 +9,22 @@ import '../../models/chat.dart';
 import '../../services/api_service.dart';
 import '../../services/session_service.dart';
 import '../auth/login_screen.dart';
+
+// Arabic glyph fallback. Ignored safely if the font is not bundled.
+const _fallback = ['NotoNaskhArabic'];
+
+// The first strong letter decides the direction, like WhatsApp does.
+bool _isRtl(String s) {
+  for (final r in s.runes) {
+    if ((r >= 0x0590 && r <= 0x08FF) ||
+        (r >= 0xFB1D && r <= 0xFDFF) ||
+        (r >= 0xFE70 && r <= 0xFEFF)) {
+      return true;
+    }
+    if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A)) return false;
+  }
+  return false;
+}
 
 class ChatScreen extends StatefulWidget {
   final int bookingId;
@@ -32,6 +49,8 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _closedReason;
   bool _loading = true;
   bool _sending = false;
+  bool _canSend = false;
+  bool _inputRtl = false;
   String? _error;
   Timer? _timer;
 
@@ -124,7 +143,11 @@ class _ChatScreenState extends State<ChatScreen> {
       final m = await ApiService.sendMessage(widget.bookingId, text);
       if (!mounted) return;
       _input.clear();
-      setState(() => _merge([m]));
+      setState(() {
+        _merge([m]);
+        _canSend = false;
+        _inputRtl = false;
+      });
       _scrollToBottom();
     } on ApiException catch (e) {
       if (e.statusCode == 401) {
@@ -148,43 +171,53 @@ class _ChatScreenState extends State<ChatScreen> {
     final mine = m.mine;
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.78,
-        ),
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-        decoration: BoxDecoration(
-          color: mine ? AppColors.primary : Colors.white,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(mine ? 16 : 4),
-            bottomRight: Radius.circular(mine ? 4 : 16),
+      child: GestureDetector(
+        onLongPress: () async {
+          await Clipboard.setData(ClipboardData(text: m.text));
+          if (mounted) _snack('Message copied');
+        },
+        child: Container(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.of(context).size.width * 0.78,
           ),
-          border: mine ? null : Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              m.text,
-              style: TextStyle(
-                color: mine ? Colors.white : AppColors.textDark,
-                fontSize: 15,
-                height: 1.3,
-              ),
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+          decoration: BoxDecoration(
+            color: mine ? AppColors.primary : Colors.white,
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(18),
+              topRight: const Radius.circular(18),
+              bottomLeft: Radius.circular(mine ? 18 : 4),
+              bottomRight: Radius.circular(mine ? 4 : 18),
             ),
-            const SizedBox(height: 4),
-            Text(
-              _time(m.createdAt),
-              style: TextStyle(
-                fontSize: 10.5,
-                color: mine ? Colors.white70 : AppColors.textMuted,
+            border: mine ? null : Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                m.text,
+                textDirection: _isRtl(m.text)
+                    ? TextDirection.rtl
+                    : TextDirection.ltr,
+                style: TextStyle(
+                  color: mine ? Colors.white : AppColors.textDark,
+                  fontSize: 15.5,
+                  height: 1.35,
+                  fontFamilyFallback: _fallback,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                _time(m.createdAt),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: mine ? Colors.white70 : AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -227,41 +260,74 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     return SafeArea(
       top: false,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: AppColors.border)),
-        ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Expanded(
-              child: TextField(
-                controller: _input,
-                minLines: 1,
-                maxLines: 4,
-                maxLength: 1000,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  hintText: 'Write a message',
-                  counterText: '',
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: TextField(
+                  controller: _input,
+                  minLines: 1,
+                  maxLines: 5,
+                  maxLength: 1000,
+                  keyboardType: TextInputType.multiline,
+                  textCapitalization: TextCapitalization.sentences,
+                  textDirection: _inputRtl
+                      ? TextDirection.rtl
+                      : TextDirection.ltr,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    color: AppColors.textDark,
+                    fontFamilyFallback: _fallback,
+                  ),
+                  onChanged: (v) {
+                    final text = v.trim();
+                    final rtl = _isRtl(v);
+                    if (_canSend != text.isNotEmpty || _inputRtl != rtl) {
+                      setState(() {
+                        _canSend = text.isNotEmpty;
+                        _inputRtl = rtl;
+                      });
+                    }
+                  },
+                  decoration: const InputDecoration(
+                    hintText: 'Message',
+                    counterText: '',
+                    isDense: true,
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding: EdgeInsets.symmetric(vertical: 13),
+                  ),
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            IconButton.filled(
-              onPressed: _sending ? null : _send,
-              icon: _sending
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.send_rounded),
+            SizedBox(
+              width: 50,
+              height: 50,
+              child: IconButton.filled(
+                onPressed: (_sending || !_canSend) ? null : _send,
+                icon: _sending
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.send_rounded, size: 22),
+              ),
             ),
           ],
         ),
