@@ -8,6 +8,7 @@ import '../models/trip_booking.dart';
 import '../models/profile.dart';
 import '../models/app_notification.dart';
 import '../models/rating_target.dart';
+import '../models/chat.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -336,5 +337,24 @@ class ApiService {
       'score': score,
       'comment': comment ?? '',
     }, auth: true);
+  }
+
+  // ---------- chat ----------
+
+  static Future<ChatThread> chat(int bookingId, {int after = 0}) async {
+    final response = await http
+        .get(
+          Uri.parse('$baseUrl/bookings/$bookingId/chat?after=$after'),
+          headers: _headers(auth: true),
+        )
+        .timeout(const Duration(seconds: 10));
+    return ChatThread.fromJson(_handle(response) as Map<String, dynamic>);
+  }
+
+  static Future<ChatMessage> sendMessage(int bookingId, String text) async {
+    final data = await _post('/bookings/$bookingId/messages', {
+      'text': text,
+    }, auth: true);
+    return ChatMessage.fromJson(data);
   }
 }

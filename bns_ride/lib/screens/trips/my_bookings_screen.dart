@@ -8,6 +8,7 @@ import '../../services/session_service.dart';
 import '../auth/login_screen.dart';
 import '../../core/widgets/link_row.dart';
 import '../rating/rate_trip_screen.dart';
+import '../chat/chat_screen.dart';
 
 class MyBookingsScreen extends StatefulWidget {
   const MyBookingsScreen({super.key});
@@ -126,6 +127,46 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     }
   }
 
+  Widget? _footer(Booking b) {
+    if (b.status != 'CONFIRMED') return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) =>
+                  ChatScreen(bookingId: b.id, partnerName: b.trip.driverName),
+            ),
+          ),
+          child: const LinkRow(
+            icon: Icons.chat_bubble_outline_rounded,
+            label: 'Message driver',
+          ),
+        ),
+        if (b.trip.status == 'COMPLETED') ...[
+          const SizedBox(height: 12),
+          InkWell(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => RateTripScreen(
+                  tripId: b.trip.id,
+                  routeLabel: '${b.trip.fromLocation} to ${b.trip.toLocation}',
+                ),
+              ),
+            ),
+            child: const LinkRow(
+              icon: Icons.star_outline_rounded,
+              label: 'Rate your ride',
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _item(Booking b) {
     final label = switch (b.status) {
       'CONFIRMED' => 'Confirmed',
@@ -152,28 +193,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TripCard(
-            trip: b.trip,
-            showDriver: true,
-            footer: (b.status == 'CONFIRMED' && b.trip.status == 'COMPLETED')
-                ? InkWell(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => RateTripScreen(
-                          tripId: b.trip.id,
-                          routeLabel:
-                              '${b.trip.fromLocation} to ${b.trip.toLocation}',
-                        ),
-                      ),
-                    ),
-                    child: const LinkRow(
-                      icon: Icons.star_outline_rounded,
-                      label: 'Rate your ride',
-                    ),
-                  )
-                : null,
-          ),
+          TripCard(trip: b.trip, showDriver: true, footer: _footer(b)),
           const SizedBox(height: 8),
           Row(
             children: [

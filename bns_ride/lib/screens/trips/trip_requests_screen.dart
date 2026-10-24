@@ -9,6 +9,7 @@ import '../../services/api_service.dart';
 import '../../services/session_service.dart';
 import '../auth/login_screen.dart';
 import '../rating/rate_trip_screen.dart';
+import '../chat/chat_screen.dart';
 
 class TripRequestsScreen extends StatefulWidget {
   final Trip trip;
@@ -178,6 +179,16 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     if (mounted) setState(() => _busyId = null);
   }
 
+  Future<void> _openChat(TripBooking b) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            ChatScreen(bookingId: b.id, partnerName: b.passengerName),
+      ),
+    );
+  }
+
   Future<void> _openRating() async {
     await Navigator.push(
       context,
@@ -323,6 +334,15 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
             padding: const EdgeInsets.only(left: 32),
             child: _reputation(b),
           ),
+          if (b.status == 'CONFIRMED')
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => _openChat(b),
+                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+                label: const Text('Message'),
+              ),
+            ),
           if (b.status == 'PENDING') ...[
             const SizedBox(height: 12),
             Row(
