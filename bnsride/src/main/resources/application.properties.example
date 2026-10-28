@@ -24,3 +24,11 @@ app.dev-log-otp=true
 app.firebase.credentials
 app.admin.email=admin@bnsride.local
 app.admin.password=CHANGE_ME_12_CHARS_MIN
+
+app.verification.required=true
+app.verification.auto-approve-basic=true
+app.verification.quality-check=true
+app.verification.min-short-side=600
+app.verification.min-sharpness=30
+app.verification.min-brightness=40
+app.verification.max-brightness=235

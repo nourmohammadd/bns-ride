@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.bns.bnsride.service.DriverVerificationService;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -34,13 +35,16 @@ public class TripController {
     private final TripRepository tripRepository;
     private final UserRepository userRepository;
     private final UniversityRepository universityRepository;
+    private final DriverVerificationService verification;
 
     public TripController(TripRepository tripRepository,
                           UserRepository userRepository,
-                          UniversityRepository universityRepository) {
+                          UniversityRepository universityRepository,
+                          DriverVerificationService verification) {
         this.tripRepository = tripRepository;
         this.userRepository = userRepository;
         this.universityRepository = universityRepository;
+        this.verification = verification;
     }
 
     public static TripResponse toResponse(Trip t) {
@@ -116,6 +120,13 @@ public class TripController {
         if (req.getSeats() == null || req.getSeats() < 1 || req.getSeats() > MAX_SEATS) {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", "Seats must be between 1 and " + MAX_SEATS));
+        }
+
+        DriverVerificationService.GateResult gate =
+        verification.checkCanDrive(driver, departure, req.getSeats());
+        if (!gate.ok()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", gate.message(), "code", gate.code()));
         }
 
         if (req.isFemaleOnly() && !"female".equalsIgnoreCase(driver.getGender())) {

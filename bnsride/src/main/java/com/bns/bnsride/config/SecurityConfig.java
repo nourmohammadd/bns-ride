@@ -39,6 +39,7 @@ public class SecurityConfig {
                 // the admin pages are static files; all their data comes from /api/admin/**
                 .requestMatchers("/admin", "/admin/**").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/driver/**").hasRole("DRIVER")
                 .requestMatchers(HttpMethod.POST, "/api/trips").hasRole("DRIVER")
                 .requestMatchers("/api/trips/mine").hasRole("DRIVER")
                 .anyRequest().authenticated()
