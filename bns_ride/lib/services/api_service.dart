@@ -9,6 +9,7 @@ import '../models/profile.dart';
 import '../models/app_notification.dart';
 import '../models/rating_target.dart';
 import '../models/chat.dart';
+import '../models/driver_verification.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -356,5 +357,50 @@ class ApiService {
       'text': text,
     }, auth: true);
     return ChatMessage.fromJson(data);
+  }
+
+  // ---------- driver verification ----------
+
+  static Future<VerificationSummary> verification() async {
+    final response = await http
+        .get(
+          Uri.parse('$baseUrl/driver/verification'),
+          headers: _headers(auth: true),
+        )
+        .timeout(const Duration(seconds: 15));
+    return VerificationSummary.fromJson(
+      _handle(response) as Map<String, dynamic>,
+    );
+  }
+
+  // a one-time camera session, requested right before the camera opens
+  static Future<String> documentChallenge(String type) async {
+    final data = await _post('/driver/documents/challenge', {
+      'type': type,
+    }, auth: true);
+    return data['token'] as String;
+  }
+
+  static Future<VerificationSummary> submitDocument({
+    required String type,
+    required String token,
+    required String filePath,
+    required Map<String, String> fields,
+  }) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/driver/documents'),
+    );
+    request.headers.addAll(_headers(auth: true)..remove('Content-Type'));
+    request.fields['type'] = type;
+    request.fields['token'] = token;
+    request.fields.addAll(fields);
+    request.files.add(await http.MultipartFile.fromPath('file', filePath));
+
+    final streamed = await request.send().timeout(const Duration(seconds: 60));
+    final response = await http.Response.fromStream(streamed);
+    return VerificationSummary.fromJson(
+      _handle(response) as Map<String, dynamic>,
+    );
   }
 }

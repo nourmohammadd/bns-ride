@@ -12,6 +12,8 @@ import 'driver_home_tab.dart';
 import 'driver_trips_tab.dart';
 import 'passenger_home_tab.dart';
 import '../../services/push_service.dart';
+import '../../models/driver_verification.dart';
+import '../verification/verification_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final String fullName;
@@ -28,6 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _epoch = 0;
 
   List<Trip> _trips = [];
+  VerificationSummary? _verification;
   bool _loading = false;
   String? _error;
 
@@ -36,7 +39,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    if (_isDriver) _loadTrips();
+    if (_isDriver) {
+      _loadTrips();
+      _loadVerification();
+    }
   }
 
   Future<void> _logout() async {
@@ -74,7 +80,32 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _loadVerification() async {
+    try {
+      final v = await ApiService.verification();
+      if (mounted) setState(() => _verification = v);
+    } catch (_) {}
+  }
+
+  Future<void> _openVerification() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const VerificationScreen()),
+    );
+    if (mounted) _loadVerification();
+  }
+
   Future<void> _openCreateTrip() async {
+    final v = _verification;
+    if (v != null && !v.canDrive) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(v.message ?? 'Complete your driver verification first'),
+        ),
+      );
+      await _openVerification();
+      return;
+    }
     final created = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => const CreateTripScreen()),
@@ -100,7 +131,10 @@ class _HomeScreenState extends State<HomeScreen> {
       _index = i;
       _epoch++;
     });
-    if (_isDriver && i <= 1) _loadTrips();
+    if (_isDriver && i <= 1) {
+      _loadTrips();
+      _loadVerification();
+    }
   }
 
   Widget _body() {
@@ -115,6 +149,8 @@ class _HomeScreenState extends State<HomeScreen> {
           onCreateTrip: _openCreateTrip,
           onOpenTrip: _openTrip,
           onSeeAll: () => _select(1),
+          verification: _verification,
+          onOpenVerification: _openVerification,
         ),
         1 => DriverTripsTab(
           trips: _trips,

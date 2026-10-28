@@ -12,6 +12,8 @@ import '../../core/widgets/section_header.dart';
 import '../../core/widgets/trip_card.dart';
 import '../../core/widgets/user_header_card.dart';
 import '../../models/trip.dart';
+import '../../core/widgets/verification_banner.dart';
+import '../../models/driver_verification.dart';
 
 class DriverHomeTab extends StatelessWidget {
   final String fullName;
@@ -22,6 +24,8 @@ class DriverHomeTab extends StatelessWidget {
   final VoidCallback onCreateTrip;
   final ValueChanged<Trip> onOpenTrip;
   final VoidCallback onSeeAll;
+  final VerificationSummary? verification;
+  final VoidCallback? onOpenVerification;
 
   const DriverHomeTab({
     super.key,
@@ -33,6 +37,8 @@ class DriverHomeTab extends StatelessWidget {
     required this.onCreateTrip,
     required this.onOpenTrip,
     required this.onSeeAll,
+    this.verification,
+    this.onOpenVerification,
   });
 
   List<Trip> _upcoming() {
@@ -90,6 +96,13 @@ class DriverHomeTab extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.xl),
           children: [
             UserHeaderCard(fullName: fullName, roleLabel: 'Driver'),
+            if (verification != null && onOpenVerification != null) ...[
+              const SizedBox(height: AppSpacing.lg),
+              VerificationBanner(
+                summary: verification!,
+                onTap: onOpenVerification!,
+              ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             Row(
               children: [

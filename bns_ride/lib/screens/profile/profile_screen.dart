@@ -13,6 +13,7 @@ import '../../services/api_service.dart';
 import '../../services/session_service.dart';
 import 'change_password_screen.dart';
 import 'edit_profile_screen.dart';
+import '../verification/verification_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final String fullName;
@@ -399,6 +400,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: Column(
             children: [
               _action(Icons.edit_outlined, 'Edit profile', _edit),
+              if (_isDriver) ...[
+                const Divider(height: 1),
+                _action(
+                  Icons.verified_user_outlined,
+                  'Driver verification',
+                  () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const VerificationScreen(),
+                    ),
+                  ),
+                ),
+              ],
               const Divider(height: 1),
               _action(
                 Icons.lock_outline_rounded,
