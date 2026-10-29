@@ -19,6 +19,7 @@
     OPEN: 'green', FULL: 'amber', IN_PROGRESS: 'blue', COMPLETED: 'gray',
     CANCELLED: 'red', EXPIRED: 'gray', ACTIVE: 'green', SUSPENDED: 'red',
     PENDING: 'amber', CONFIRMED: 'green', REJECTED: 'red',
+    NEEDS_REVIEW: 'amber', SUPERSEDED: 'gray',
   };
   const chip = (text, kind) => `<span class="chip ${kind || 'gray'}">${esc(text)}</span>`;
   const statusChip = (s) => chip(pretty(s), KIND[s]);
@@ -222,6 +223,7 @@
       else if (page === 'trips') await tripsView();
       else if (page === 'universities') await universitiesView();
       else if (page === 'audit') await auditView();
+      else if (page === 'documents') await documentsView();
       else location.hash = '#/dashboard';
     } catch (e) {
       view.innerHTML = `<div class="banner error">${esc(e.message)}</div>`;
@@ -532,6 +534,152 @@
       if (!btn) return;
       universityForm(byId.get(btn.dataset.edit), render);
     }, { once: false });
+  }
+
+    // ---------------- license checks ----------------
+
+  const DOC_LABEL = { VEHICLE_LICENSE: 'Vehicle license', DRIVING_LICENSE: 'Driving license' };
+  const FLAG_TEXT = { PLATE_SHARED_WITH_OTHER_ACCOUNT: 'This plate is already registered to another account' };
+
+  // the photo needs the admin token, so it is fetched and shown from a temporary local URL
+  async function documentPhoto(id) {
+    const token = sessionStorage.getItem(TOKEN_KEY);
+    const res = await fetch('/api/admin/documents/' + encodeURIComponent(id) + '/image', {
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    if (!res.ok) {
+      let msg = 'Could not load the photo';
+      try { msg = (await res.json()).error || msg; } catch (e) { /* not json */ }
+      throw new Error(msg);
+    }
+    return URL.createObjectURL(await res.blob());
+  }
+
+  function showDocument(d, after) {
+    const canApprove = d.status === 'NEEDS_REVIEW';
+    const canReject = d.status === 'NEEDS_REVIEW' || d.status === 'APPROVED';
+    const flags = (d.flags ? d.flags.split(',') : [])
+      .map((f) => `<li>${esc(FLAG_TEXT[f] || pretty(f))}</li>`).join('');
+
+    const root = document.createElement('div');
+    root.className = 'overlay';
+    root.innerHTML = `
+      <div class="modal wide" role="dialog" aria-modal="true">
+        <h3>${esc(DOC_LABEL[d.type] || d.type)} &middot; ${esc(d.driverName)}</h3>
+        <div class="doc-grid">
+          <div class="doc-photo"><span class="muted">Loading photo...</span></div>
+          <dl class="info single">
+            <div><dt>Driver</dt><dd><a href="#/users/${esc(d.userId)}">${esc(d.driverName)}</a><br><span class="muted">${esc(d.email)}</span></dd></div>
+            <div><dt>Status</dt><dd>${statusChip(d.status)}</dd></div>
+            <div><dt>Expiry date</dt><dd>${esc(d.expiryDate)}</dd></div>
+            ${d.documentNumber ? `<div><dt>License number</dt><dd>${esc(d.documentNumber)}</dd></div>` : ''}
+            ${d.plateNumber ? `<div><dt>Plate</dt><dd>${esc(d.plateNumber)}</dd></div>` : ''}
+            ${d.vehicle ? `<div><dt>Vehicle</dt><dd>${esc(d.vehicle)}${d.vehicleSeats ? ' &middot; ' + esc(d.vehicleSeats) + ' seats' : ''}</dd></div>` : ''}
+            <div><dt>Submitted</dt><dd>${esc(fmt(d.createdAt))}</dd></div>
+            ${flags ? `<div><dt>Why it needs a look</dt><dd><ul class="flags">${flags}</ul></dd></div>` : ''}
+            ${d.note ? `<div><dt>Decision note</dt><dd>${esc(d.note)}</dd></div>` : ''}
+          </dl>
+        </div>
+        ${canReject ? `<label for="d-note">Reason (required to reject)</label>
+          <textarea id="d-note" rows="2" maxlength="300"></textarea>` : ''}
+        <div class="modal-error" hidden></div>
+        <div class="modal-actions">
+          <button class="btn ghost" type="button" data-act="close">Close</button>
+          ${canReject ? '<button class="btn danger" type="button" data-act="reject">Reject</button>' : ''}
+          ${canApprove ? '<button class="btn success" type="button" data-act="approve">Approve</button>' : ''}
+        </div>
+      </div>`;
+    document.body.appendChild(root);
+
+    let objectUrl = null;
+    const box = $('.doc-photo', root);
+    documentPhoto(d.id)
+      .then((url) => {
+        objectUrl = url;
+        box.innerHTML = '<img alt="Document photo">';
+        $('img', box).src = url;
+      })
+      .catch((e) => { box.innerHTML = `<span class="muted">${esc(e.message)}</span>`; });
+
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const close = () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      root.remove();
+      document.removeEventListener('keydown', onKey);
+    };
+    document.addEventListener('keydown', onKey);
+
+    root.addEventListener('click', async (e) => {
+      const act = e.target.dataset.act;
+      if (e.target === root || act === 'close') return close();
+      if (act !== 'approve' && act !== 'reject') return;
+
+      const note = canReject ? $('#d-note', root).value.trim() : '';
+      const err = $('.modal-error', root);
+      err.hidden = true;
+      if (act === 'reject' && note.length < 5) {
+        err.textContent = 'Please write a reason (at least 5 characters)';
+        err.hidden = false;
+        return;
+      }
+      e.target.disabled = true;
+      try {
+        await api('/admin/documents/' + encodeURIComponent(d.id) + '/' + act, {
+          method: 'POST',
+          body: { reason: note },
+        });
+        toast(act === 'approve' ? 'Document approved' : 'Document rejected');
+        close();
+        after();
+      } catch (ex) {
+        err.textContent = ex.message;
+        err.hidden = false;
+        e.target.disabled = false;
+      }
+    });
+  }
+
+  async function documentsView() {
+    view.innerHTML = `
+      <div class="page-head"><h1>License checks</h1>
+        <p>Documents are checked automatically. Only the ones that need a human look appear here</p></div>
+      <div class="toolbar">
+        <select id="f-status">
+          <option value="NEEDS_REVIEW">Waiting for review</option>
+          <option value="ALL">All documents</option>
+        </select>
+      </div>
+      <div id="list"></div>`;
+
+    let items = [];
+    const load = async () => {
+      items = await api('/admin/documents?status=' + encodeURIComponent($('#f-status').value));
+      if (!items.length) {
+        $('#list').innerHTML = '<div class="card empty">Nothing to review right now</div>';
+        return;
+      }
+      const rows = items.map((d) => `
+        <tr class="click" data-id="${esc(d.id)}">
+          <td><div class="cell-main">${esc(DOC_LABEL[d.type] || d.type)}</div>
+              <div class="cell-sub">${esc(d.level || '-')}</div></td>
+          <td><div class="cell-main">${esc(d.driverName)}</div><div class="cell-sub">${esc(d.email)}</div></td>
+          <td>${esc(d.plateNumber || d.documentNumber || '-')}<div class="cell-sub">${esc(d.vehicle || '')}</div></td>
+          <td>${esc(d.expiryDate)}</td>
+          <td>${statusChip(d.status)}</td>
+          <td>${esc(fmt(d.createdAt))}</td>
+        </tr>`).join('');
+      $('#list').innerHTML = table(['Document', 'Driver', 'Details', 'Expiry', 'Status', 'Submitted'], rows);
+    };
+
+    $('#f-status').addEventListener('change', guard(load));
+    $('#list').addEventListener('click', (e) => {
+      const tr = e.target.closest('tr[data-id]');
+      if (!tr) return;
+      const d = items.find((x) => String(x.id) === tr.dataset.id);
+      if (d) showDocument(d, guard(load));
+    });
+
+    await load();
   }
 
   // ---------------- audit log ----------------

@@ -206,3 +206,11 @@ tr.click:hover td { background: #FAF8F3; }
   .btn.ghost-light { width: auto; }
   .content { padding: 20px 16px 50px; }
 }
+
+.modal.wide { max-width: 780px; }
+.doc-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 18px; margin-bottom: 8px; }
+.doc-photo { background: #F0ECE4; border-radius: 12px; min-height: 220px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.doc-photo img { width: 100%; height: auto; display: block; }
+.info.single { grid-template-columns: 1fr; gap: 12px; }
+.flags { margin: 4px 0 0; padding-left: 18px; color: var(--amber); }
+@media (max-width: 860px) { .doc-grid { grid-template-columns: 1fr; } }
