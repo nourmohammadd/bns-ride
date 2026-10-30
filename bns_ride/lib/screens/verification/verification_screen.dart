@@ -79,7 +79,10 @@ class _VerificationScreenState extends State<VerificationScreen> {
         final left = d.daysLeft ?? 999;
         return left <= 30
             ? ('Expires in $left d', ChipKind.warning)
-            : ('Accepted', ChipKind.success);
+            : (
+                d.level == 'VERIFIED' ? 'Verified' : 'Accepted',
+                ChipKind.success,
+              );
       case 'NEEDS_REVIEW':
         return ('Under review', ChipKind.warning);
       case 'REJECTED':

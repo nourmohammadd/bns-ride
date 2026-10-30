@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 
 @Service
@@ -32,6 +33,7 @@ public class DriverVerificationService {
 
     private static final int CHALLENGE_SECONDS = 600;
     private static final int MAX_SUBMISSIONS_PER_DAY = 5;
+    private static final int MAX_ANALYSIS_FAILURES = 3;
     private static final int REVIEW_THRESHOLD = 40;
     private static final int NEAR_DUPLICATE_BITS = 2;
     private static final int[] WARN_DAYS = {1, 3, 7, 14, 30};
@@ -73,29 +75,37 @@ public class DriverVerificationService {
 
     private final DriverDocumentRepository documents;
     private final DocumentImageService images;
+    private final DocumentAnalyzerClient analyzer;
     private final NotificationService notifications;
     private final TripRepository trips;
     private final TripCancellationService cancellation;
     private final boolean required;
     private final boolean autoApprove;
+    private final boolean analyzerRequired;
 
     private final SecureRandom random = new SecureRandom();
     private final Map<String, ChallengeData> challenges = new ConcurrentHashMap<>();
+    // failed photo checks per driver and document type, kept for 24 hours
+    private final Map<String, List<Instant>> analysisFailures = new ConcurrentHashMap<>();
 
     public DriverVerificationService(DriverDocumentRepository documents,
                                      DocumentImageService images,
+                                     DocumentAnalyzerClient analyzer,
                                      NotificationService notifications,
                                      TripRepository trips,
                                      TripCancellationService cancellation,
                                      @Value("${app.verification.required:true}") boolean required,
-                                     @Value("${app.verification.auto-approve-basic:true}") boolean autoApprove) {
+                                     @Value("${app.verification.auto-approve-basic:true}") boolean autoApprove,
+                                     @Value("${app.verification.analyzer-required:false}") boolean analyzerRequired) {
         this.documents = documents;
         this.images = images;
+        this.analyzer = analyzer;
         this.notifications = notifications;
         this.trips = trips;
         this.cancellation = cancellation;
         this.required = required;
         this.autoApprove = autoApprove;
+        this.analyzerRequired = analyzerRequired;
     }
 
     // ---------------- live capture session ----------------
@@ -141,6 +151,7 @@ public class DriverVerificationService {
 
         List<String> flags = new ArrayList<>();
         int score = 0;
+        String claimed;
 
         if (DRIVING.equals(type)) {
             String number = clean(f.get("documentNumber"));
@@ -154,6 +165,7 @@ public class DriverVerificationService {
                         "This license number is already registered to another account");
             }
             doc.setDocumentNumber(number);
+            claimed = number;
         } else {
             String plate = clean(f.get("plateNumber"));
             if (!PLATE.matcher(plate).matches()) {
@@ -174,6 +186,7 @@ public class DriverVerificationService {
                 flags.add("PLATE_SHARED_WITH_OTHER_ACCOUNT");
                 score += 50;
             }
+            claimed = plate;
         }
 
         DocumentImageService.Stored img = images.store(user.getId(), file);
@@ -184,6 +197,62 @@ public class DriverVerificationService {
                         "This photo was already submitted by another account. Take a new photo of your own document");
             }
 
+            String level = "BASIC";
+
+            // read the photo and check that what was typed is really on the document
+            if (analyzer.enabled()) {
+                DocumentAnalyzerClient.Result a = analyzer.analyze(
+                        images.read(img.fileName()), type, doc.getExpiryDate(), claimed, user.getFullName());
+
+                if (!a.available()) {
+                    if (analyzerRequired) {
+                        throw new IllegalArgumentException(
+                                "The verification service is busy. Try again in a few minutes");
+                    }
+                    flags.add("ANALYZER_UNAVAILABLE");
+                } else {
+                    boolean expiryOk = "EXACT".equals(a.expiry());
+                    boolean numberOk = !"NONE".equals(a.number());
+
+                    if (!expiryOk || !numberOk) {
+                        // the first attempts are sent back for a retake; after that a person looks at it
+                        if (registerFailure(user.getId(), type) < MAX_ANALYSIS_FAILURES) {
+                            throw new IllegalArgumentException(mismatchMessage(type, expiryOk, numberOk));
+                        }
+                        flags.add("PHOTO_DOES_NOT_MATCH_DATA");
+                        score += 60;
+                    } else {
+                        analysisFailures.remove(user.getId() + ":" + type);
+                    }
+
+                    if (!a.typeEvidence()) {
+                        flags.add(DRIVING.equals(type) ? "NOT_A_DRIVING_LICENSE" : "NO_VEHICLE_ID_FOUND");
+                        score += DRIVING.equals(type) ? 60 : 30;
+                    }
+
+                    boolean nameOk = true;
+                    if (a.nameChecked()) {
+                        if (a.nameMatched() == 0) {
+                            flags.add("NAME_MISMATCH");
+                            score += 60;
+                            nameOk = false;
+                        } else if (a.nameMatched() < a.nameTotal()) {
+                            flags.add("NAME_PARTIAL_MATCH");
+                            score += 20;
+                            nameOk = false;
+                        }
+                    }
+
+                    // VERIFIED = everything typed was found in the photo and nothing looked wrong.
+                    // A driving license also needs the name to have been compared.
+                    boolean nameCompared = !DRIVING.equals(type) || a.nameChecked();
+                    if (flags.isEmpty() && expiryOk && "EXACT".equals(a.number())
+                            && a.typeEvidence() && nameOk && nameCompared) {
+                        level = "VERIFIED";
+                    }
+                }
+            }
+
             doc.setImageFile(img.fileName());
             doc.setImageSha256(img.sha256());
             doc.setImageDhash(img.dhash());
@@ -192,7 +261,7 @@ public class DriverVerificationService {
 
             boolean review = !autoApprove || score >= REVIEW_THRESHOLD;
             doc.setStatus(review ? "NEEDS_REVIEW" : "APPROVED");
-            doc.setLevel(review ? null : "BASIC");
+            doc.setLevel(review ? null : level);
             documents.save(doc);
 
             if (!review) {
@@ -213,6 +282,30 @@ public class DriverVerificationService {
             images.delete(img.fileName());
             throw e;
         }
+    }
+
+    private int registerFailure(Long userId, String type) {
+        String key = userId + ":" + type;
+        Instant now = Instant.now();
+        Instant cutoff = now.minusSeconds(86_400);
+        List<Instant> list = analysisFailures.computeIfAbsent(key, k -> new CopyOnWriteArrayList<>());
+        list.removeIf(t -> t.isBefore(cutoff));
+        list.add(now);
+        return list.size();
+    }
+
+    private static String mismatchMessage(String type, boolean expiryOk, boolean numberOk) {
+        String what = DRIVING.equals(type) ? "license number" : "plate number";
+        String problem;
+        if (!expiryOk && !numberOk) {
+            problem = "the expiry date and the " + what;
+        } else if (!expiryOk) {
+            problem = "the expiry date";
+        } else {
+            problem = "the " + what;
+        }
+        return "We could not find " + problem + " you entered in the photo. "
+                + "Check what you typed, then retake the photo flat and in good light";
     }
 
     private boolean nearDuplicate(long hash, Long userId) {

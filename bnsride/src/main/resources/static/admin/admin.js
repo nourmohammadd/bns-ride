@@ -539,7 +539,14 @@
     // ---------------- license checks ----------------
 
   const DOC_LABEL = { VEHICLE_LICENSE: 'Vehicle license', DRIVING_LICENSE: 'Driving license' };
-  const FLAG_TEXT = { PLATE_SHARED_WITH_OTHER_ACCOUNT: 'This plate is already registered to another account' };
+  const FLAG_TEXT = { PLATE_SHARED_WITH_OTHER_ACCOUNT: 'This plate is already registered to another account',
+                      PHOTO_DOES_NOT_MATCH_DATA: 'The date or number typed by the driver was not found in the photo (several failed attempts)',
+                      NOT_A_DRIVING_LICENSE: 'The photo does not look like a driving license',
+                      NO_VEHICLE_ID_FOUND: 'No vehicle identification number was found in the photo',
+                      NAME_MISMATCH: 'The name on the license does not match the account name',
+                      NAME_PARTIAL_MATCH: 'Only part of the name on the license matches the account name',
+                      ANALYZER_UNAVAILABLE: 'Not read automatically (the reading service was down)',
+  };
 
   // the photo needs the admin token, so it is fetched and shown from a temporary local URL
   async function documentPhoto(id) {

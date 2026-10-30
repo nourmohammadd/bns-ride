@@ -13,6 +13,7 @@ import '../../models/driver_verification.dart';
 import '../../services/api_service.dart';
 import '../../services/session_service.dart';
 import '../auth/login_screen.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 
 class DocumentScreen extends StatefulWidget {
   // VEHICLE_LICENSE or DRIVING_LICENSE
@@ -52,7 +53,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
       _model.text = c.vehicleModel ?? '';
       _year.text = c.vehicleYear?.toString() ?? '';
       _color.text = c.vehicleColor ?? '';
-      _seats.text = c.vehicleSeats?.toString() ?? '';
+      _seats.text = c.vehicleSeats == null ? '' : '${c.vehicleSeats! - 1}';
     }
   }
 
@@ -78,7 +79,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
   }
 
   // gallery is never offered: the photo has to be taken now, inside a camera session from the server
-  Future<void> _capture() async {
+  Future<void> _capture([ImageSource source = ImageSource.camera]) async {
     setState(() {
       _capturing = true;
       _error = null;
@@ -86,7 +87,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
     try {
       final token = await ApiService.documentChallenge(widget.type);
       final picked = await ImagePicker().pickImage(
-        source: ImageSource.camera,
+        source: source,
         maxWidth: 2000,
         maxHeight: 2000,
         imageQuality: 90,
@@ -110,7 +111,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
     }
   }
 
-  Future<void> _pickExpiry() async {
+  Future<void> pickExpiry() async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final picked = await showDatePicker(
@@ -123,14 +124,15 @@ class _DocumentScreenState extends State<DocumentScreen> {
     if (picked != null) setState(() => _expiry = picked);
   }
 
-  String _date(DateTime d) => '${d.year}-${two(d.month)}-${two(d.day)}';
+  String date(DateTime d) => '${d.year}-${two(d.month)}-${two(d.day)}';
 
-  String? _validate() {
+  String? validate() {
     if (_photo == null || _token == null) {
       return 'Take a photo of the document first';
     }
-    if (_expiry == null)
+    if (_expiry == null) {
       return 'Choose the expiry date printed on the document';
+    }
     if (_number.text.trim().isEmpty) {
       return _isVehicle ? 'Enter the plate number' : 'Enter the license number';
     }
@@ -139,13 +141,16 @@ class _DocumentScreenState extends State<DocumentScreen> {
         return 'Enter the vehicle make and model';
       }
       if (_year.text.trim().isEmpty) return 'Enter the vehicle year';
-      if (_seats.text.trim().isEmpty) return 'Enter the number of seats';
+      final p = int.tryParse(_seats.text.trim());
+      if (p == null || p < 1 || p > 8) {
+        return 'Enter the passenger seats printed on the license (1 to 8)';
+      }
     }
     return null;
   }
 
-  Future<void> _submit() async {
-    final problem = _validate();
+  Future<void> submit() async {
+    final problem = validate();
     if (problem != null) {
       setState(() => _error = problem);
       return;
@@ -156,7 +161,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
       _error = null;
     });
     try {
-      final fields = <String, String>{'expiryDate': _date(_expiry!)};
+      final fields = <String, String>{'expiryDate': date(_expiry!)};
       if (_isVehicle) {
         fields.addAll({
           'plateNumber': _number.text.trim(),
@@ -164,7 +169,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
           'vehicleModel': _model.text.trim(),
           'vehicleYear': _year.text.trim(),
           'vehicleColor': _color.text.trim(),
-          'vehicleSeats': _seats.text.trim(),
+          'vehicleSeats': '${int.parse(_seats.text.trim()) + 1}',
         });
       } else {
         fields['documentNumber'] = _number.text.trim();
@@ -213,7 +218,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
     }
   }
 
-  Widget _photoArea() {
+  Widget photoArea() {
     if (_photo == null) {
       return AppCard(
         child: Column(
@@ -265,6 +270,13 @@ class _DocumentScreenState extends State<DocumentScreen> {
                 label: const Text('Open camera'),
               ),
             ),
+            if (kDebugMode)
+              TextButton(
+                onPressed: _capturing
+                    ? null
+                    : () => _capture(ImageSource.gallery),
+                child: const Text('Debug only: pick from gallery'),
+              ),
           ],
         ),
       );
@@ -302,7 +314,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
     );
   }
 
-  Widget _expiryField() {
+  Widget expiryField() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -312,7 +324,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
           color: AppColors.field,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
-            onTap: _pickExpiry,
+            onTap: pickExpiry,
             borderRadius: BorderRadius.circular(14),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
@@ -355,7 +367,7 @@ class _DocumentScreenState extends State<DocumentScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _photoArea(),
+            photoArea(),
             const SizedBox(height: 20),
             BnsTextField(
               label: _isVehicle ? 'Plate number' : 'License number',
@@ -408,12 +420,12 @@ class _DocumentScreenState extends State<DocumentScreen> {
               ),
               const SizedBox(height: 16),
             ],
-            _expiryField(),
+            expiryField(),
             const SizedBox(height: 24),
             if (_error != null) MessageBanner(message: _error!),
             PrimaryButton(
               label: 'Send for verification',
-              onPressed: _submit,
+              onPressed: submit,
               loading: _loading,
             ),
           ],

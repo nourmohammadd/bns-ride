@@ -32,3 +32,7 @@ app.verification.min-short-side=600
 app.verification.min-sharpness=30
 app.verification.min-brightness=40
 app.verification.max-brightness=235
+
+app.verification.analyzer-url=http://127.0.0.1:8090
+app.verification.analyzer-required=false
+app.verification.analyzer-timeout-seconds=45
