@@ -9,6 +9,7 @@ public record TripBookingResponse(
         Long passengerId,
         Double passengerRating,
         int passengerRatingCount,
-        int passengerNoShows
+        int passengerNoShows,
+        String meeting
 ) {
 }

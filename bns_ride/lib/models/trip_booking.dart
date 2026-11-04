@@ -1,5 +1,6 @@
 class TripBooking {
   final int id;
+  final String? meeting;
   final String status;
   final String passengerName;
   final String? attendance;
@@ -9,7 +10,7 @@ class TripBooking {
   final int passengerNoShows;
 
   const TripBooking({
-    required this.id,
+    required this.id, this.meeting,
     required this.status,
     required this.passengerName,
     this.attendance,
@@ -21,6 +22,7 @@ class TripBooking {
 
   factory TripBooking.fromJson(Map<String, dynamic> j) {
     return TripBooking(
+      meeting: j['meeting'] as String?,
       id: (j['id'] as num).toInt(),
       status: j['status'] as String,
       passengerName: j['passengerName'] as String,
@@ -32,3 +34,4 @@ class TripBooking {
     );
   }
 }
+

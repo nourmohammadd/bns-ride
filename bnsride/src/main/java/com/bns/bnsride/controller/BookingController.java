@@ -34,11 +34,15 @@ public class BookingController {
     private final UserRepository userRepository;
     private final BookingRepository bookingRepository;
     private final NotificationService notifications;
+    private final com.bns.bnsride.commute.CommuteGuard commute;
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
 
     public BookingController(TripRepository tripRepository,
                              UserRepository userRepository,
                              BookingRepository bookingRepository,
-                             NotificationService notifications) {
+                             NotificationService notifications, com.bns.bnsride.commute.CommuteGuard commute) {
+        this.commute = commute;
         this.tripRepository = tripRepository;
         this.userRepository = userRepository;
         this.bookingRepository = bookingRepository;
@@ -58,6 +62,7 @@ public class BookingController {
                 b.getId(),
                 b.getStatus(),
                 b.getCreatedAt().toString(),
+                b.getMeeting(),
                 TripController.toResponse(b.getTrip())
         );
     }
@@ -73,7 +78,7 @@ public class BookingController {
                 p.getId(),
                 p.averageRating(),
                 p.getRatingCount(),
-                p.getNoShowCount()
+                p.getNoShowCount(), b.getMeeting()
         );
     }
 
@@ -127,6 +132,7 @@ public class BookingController {
                 .filter(t -> universityId == null
                         || (t.getUniversity() != null
                         && t.getUniversity().getId().equals(universityId)))
+                .filter(t -> t.getCommuteKey() == null)
                 .filter(t -> wantedDir == null || directionOf(t).equals(wantedDir))
                 .filter(t -> wantedDay == null
                         || t.getDepartureTime().toLocalDate().equals(wantedDay))
@@ -154,6 +160,13 @@ public class BookingController {
         }
         Trip trip = tripOpt.get();
 
+        if (trip.getCommuteKey() != null) {
+            return error(HttpStatus.BAD_REQUEST, "Request this ride from your weekly suggestions");
+        }
+        return requestSeat(trip, me, null);
+    }
+
+    public ResponseEntity<?> requestSeat(Trip trip, User me, String meeting) {
         if (trip.getDriver().getId().equals(me.getId())) {
             return error(HttpStatus.BAD_REQUEST, "You cannot book your own trip");
         }
@@ -174,11 +187,12 @@ public class BookingController {
         Booking booking = new Booking();
         booking.setTrip(trip);
         booking.setPassenger(me);
+        booking.setMeeting(meeting);
         booking.setStatus("PENDING");
         bookingRepository.save(booking);
 
         notifications.send(trip.getDriver(), "REQUEST_RECEIVED", "New seat request",
-                me.getFullName() + " requested a seat on " + NotificationService.route(trip),
+                me.getFullName() + " requested a seat on " + NotificationService.route(trip) + (meeting == null ? "" : ". " + meeting),
                 trip.getId());
 
         return ResponseEntity.ok(toResponse(booking));
@@ -228,6 +242,7 @@ public class BookingController {
             return error(HttpStatus.NOT_FOUND, "Trip not found");
         }
         Trip trip = tripOpt.get();
+        entityManager.refresh(booking, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
 
         String status = booking.getStatus();
         if (!"PENDING".equals(status) && !"CONFIRMED".equals(status)) {
@@ -357,6 +372,7 @@ public class BookingController {
             return error(HttpStatus.NOT_FOUND, "Trip not found");
         }
         Trip trip = tripOpt.get();
+        entityManager.refresh(booking, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
 
         if (!trip.getDriver().getId().equals(me.getId())) {
             return error(HttpStatus.FORBIDDEN, "This is not your trip");
@@ -380,6 +396,9 @@ public class BookingController {
             return error(HttpStatus.BAD_REQUEST, "No seats left on this trip");
         }
 
+        if (!"OPEN".equals(trip.getStatus()) || !trip.getDepartureTime().isAfter(LocalDateTime.now()) || !commute.valid(trip, booking)) {
+            return error(HttpStatus.CONFLICT, "The trip or timetable changed. Please review the request.");
+        }
         booking.setStatus("CONFIRMED");
         bookingRepository.save(booking);
 

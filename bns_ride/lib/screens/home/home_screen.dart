@@ -1,3 +1,4 @@
+import '../commute/commute_screen.dart';
 import 'package:flutter/material.dart';
 import '../../models/trip.dart';
 import '../../services/api_service.dart';
@@ -29,6 +30,19 @@ class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
   int _epoch = 0;
 
+  Map<String,dynamic>? _commute;
+  String? _commuteError;
+
+  Future<void> _loadCommute() async {
+    try {
+      final data = await ApiService.commute();
+      if (mounted) setState(() { _commute = data; _commuteError = null; });
+    } catch (e) {
+      if (e is ApiException && e.statusCode == 401) { await _logout(); return; }
+      if (mounted) setState(() => _commuteError = 'Could not load your timetable.');
+    }
+  }
+
   List<Trip> _trips = [];
   VerificationSummary? _verification;
   bool _loading = false;
@@ -39,6 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _loadCommute();
     if (_isDriver) {
       _loadTrips();
       _loadVerification();
@@ -138,6 +153,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _body() {
+    if (_commute?['eligible'] == true && _index == (_isDriver ? 3 : 4)) {
+      return CommuteScreen(data: _commute!, driver: _isDriver, onSave: _loadCommute);
+    }
     if (_isDriver) {
       return switch (_index) {
         0 => DriverHomeTab(
@@ -183,7 +201,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<NavigationDestination> get _destinations {
     if (_isDriver) {
-      return const [
+      return [
         NavigationDestination(
           icon: Icon(Icons.home_outlined),
           selectedIcon: Icon(Icons.home_rounded),
@@ -199,9 +217,11 @@ class _HomeScreenState extends State<HomeScreen> {
           selectedIcon: Icon(Icons.person_rounded),
           label: 'Profile',
         ),
+        if (_commute?['eligible'] == true)
+          const NavigationDestination(icon: Icon(Icons.calendar_month), label: 'Weekly'),
       ];
     }
-    return const [
+    return [
       NavigationDestination(
         icon: Icon(Icons.home_outlined),
         selectedIcon: Icon(Icons.home_rounded),
@@ -222,11 +242,21 @@ class _HomeScreenState extends State<HomeScreen> {
         selectedIcon: Icon(Icons.person_rounded),
         label: 'Profile',
       ),
+      if (_commute?['eligible'] == true)
+        const NavigationDestination(icon: Icon(Icons.calendar_month), label: 'Weekly'),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_commute == null) {
+      return Scaffold(body: Center(child: _commuteError == null
+          ? const CircularProgressIndicator()
+          : TextButton(onPressed: _loadCommute, child: Text('$_commuteError Retry'))));
+    }
+    if (_commute!['eligible'] == true && _commute!['schedule'] == null) {
+      return CommuteEditor(data: _commute!, driver: _isDriver, onSave: _loadCommute, onLogout: _logout);
+    }
     return PopScope(
       canPop: _index == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -243,3 +273,4 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
+

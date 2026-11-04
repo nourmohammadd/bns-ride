@@ -13,6 +13,11 @@ import java.util.Optional;
 
 public interface TripRepository extends JpaRepository<Trip, Long> {
 
+    List<Trip> findByUniversityIdAndCommuteKeyIsNotNullAndDepartureTimeBetween(Long universityId, LocalDateTime start, LocalDateTime end);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Trip> findByCommuteKey(String key);
+
     List<Trip> findByDriverIdOrderByDepartureTimeDesc(Long driverId);
 
     List<Trip> findByStatusAndAvailableSeatsGreaterThanAndDepartureTimeAfterOrderByDepartureTimeAsc(

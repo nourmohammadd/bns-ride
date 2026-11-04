@@ -334,6 +334,7 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
             padding: const EdgeInsets.only(left: 32),
             child: _reputation(b),
           ),
+          if (b.meeting != null) Text(b.meeting!),
           if (b.status == 'CONFIRMED')
             Align(
               alignment: Alignment.centerLeft,
@@ -520,3 +521,4 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     );
   }
 }
+
