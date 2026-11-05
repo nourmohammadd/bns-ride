@@ -41,6 +41,16 @@ public class Trip {
     @Column(nullable = false)
     private String status = "OPEN";
 
+    @Column(unique = true)
+    private String commuteKey;
+    @Column(columnDefinition="TEXT")
+    private String commutePlan;
+
+    public String getCommuteKey() { return commuteKey; }
+    public void setCommuteKey(String key) { commuteKey = key; }
+    public String getCommutePlan() { return commutePlan; }
+    public void setCommutePlan(String plan) { commutePlan = plan; }
+
     private LocalDateTime startedAt;
 
     private LocalDateTime completedAt;

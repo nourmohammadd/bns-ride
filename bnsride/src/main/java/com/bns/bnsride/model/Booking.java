@@ -26,6 +26,9 @@ public class Booking {
 
     @Column(length = 20)
     private String attendance;
+    private String meeting;
+    public String getMeeting() { return meeting; }
+    public void setMeeting(String meeting) { this.meeting = meeting; }
 
     @Column(nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();

@@ -81,6 +81,26 @@ class ApiService {
     return data is List ? data : [];
   }
 
+  static Future<Map<String, dynamic>> commute() async {
+    final response = await http.get(Uri.parse('$baseUrl/commute'), headers: _headers(auth: true))
+        .timeout(const Duration(seconds: 15));
+    return _handle(response) as Map<String, dynamic>;
+  }
+
+  static Future<Map<String, dynamic>> saveCommute(Map<String, dynamic> schedule) =>
+      _post('/commute', schedule, auth: true);
+
+  static Future<List<dynamic>> weeklySuggestions() =>
+      _getList('/commute/suggestions', auth: true);
+
+  static Future<Map<String, dynamic>> requestSuggestion(Map ride, {bool repeat=false}) =>
+      _post(repeat ? '/commute/partners' : '/commute/request', {
+        'driverId': ride['driverId'], 'date': ride['date'], 'inbound': ride['inbound'],
+      }, auth: true);
+
+  static Future<List<dynamic>> commutePartners() => _getList('/commute/partners', auth:true);
+  static Future<Map<String,dynamic>> stopPartner(int id) => _post('/commute/partners/$id/stop',{},auth:true);
+
   // ---------- auth ----------
 
   static Future<Map<String, dynamic>> login(String email, String password) {
@@ -404,3 +424,4 @@ class ApiService {
     );
   }
 }
+

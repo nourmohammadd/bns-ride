@@ -193,6 +193,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (b.meeting != null) Text(b.meeting!),
           TripCard(trip: b.trip, showDriver: true, footer: _footer(b)),
           const SizedBox(height: 8),
           Row(
@@ -296,3 +297,4 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     );
   }
 }
+
