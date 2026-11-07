@@ -9,6 +9,7 @@ import '../auth/login_screen.dart';
 import '../../core/widgets/link_row.dart';
 import '../rating/rate_trip_screen.dart';
 import '../chat/chat_screen.dart';
+import '../maps/live_tracking_screen.dart';
 
 class MyBookingsScreen extends StatefulWidget {
   const MyBookingsScreen({super.key});
@@ -132,6 +133,25 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Google Maps (added): follow the driver live while the trip is active
+        if (b.trip.isTrackable) ...[
+          InkWell(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => LiveTrackingScreen(
+                  tripId: b.trip.id,
+                  title: '${b.trip.fromLocation} to ${b.trip.toLocation}',
+                ),
+              ),
+            ),
+            child: const LinkRow(
+              icon: Icons.my_location_rounded,
+              label: 'Track driver live',
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         InkWell(
           onTap: () => Navigator.push(
             context,
@@ -193,6 +213,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (b.meeting != null) Text(b.meeting!),
           TripCard(trip: b.trip, showDriver: true, footer: _footer(b)),
           const SizedBox(height: 8),
           Row(
@@ -296,3 +317,4 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     );
   }
 }
+

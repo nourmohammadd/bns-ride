@@ -40,6 +40,16 @@ public class University {
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
 
+    // campus location for Google Maps (added, nullable)
+    private Double latitude;
+    private Double longitude;
+
+    public Double getLatitude() { return latitude; }
+    public void setLatitude(Double latitude) { this.latitude = latitude; }
+
+    public Double getLongitude() { return longitude; }
+    public void setLongitude(Double longitude) { this.longitude = longitude; }
+
     public List<String> emailDomainList() {
         if (emailDomain == null || emailDomain.isBlank()) {
             return List.of();

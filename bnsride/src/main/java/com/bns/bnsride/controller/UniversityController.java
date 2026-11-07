@@ -23,7 +23,8 @@ public class UniversityController {
         return universityRepository.findByActiveTrueOrderByNameAsc()
                 .stream()
                 .map(u -> new UniversityResponse(
-                        u.getId(), u.getName(), u.getCity(), u.emailDomainList()))
+                        u.getId(), u.getName(), u.getCity(), u.emailDomainList(),
+                        u.getLatitude(), u.getLongitude()))
                 .toList();
     }
 }

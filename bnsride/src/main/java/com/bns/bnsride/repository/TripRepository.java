@@ -13,6 +13,11 @@ import java.util.Optional;
 
 public interface TripRepository extends JpaRepository<Trip, Long> {
 
+    List<Trip> findByUniversityIdAndCommuteKeyIsNotNullAndDepartureTimeBetween(Long universityId, LocalDateTime start, LocalDateTime end);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Trip> findByCommuteKey(String key);
+
     List<Trip> findByDriverIdOrderByDepartureTimeDesc(Long driverId);
 
     List<Trip> findByStatusAndAvailableSeatsGreaterThanAndDepartureTimeAfterOrderByDepartureTimeAsc(
@@ -25,4 +30,11 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Trip t where t.id = :id")
     Optional<Trip> findByIdForUpdate(@Param("id") Long id);
+
+    // ---- added for Google Maps / instant rides ----
+
+    List<Trip> findByRideTypeAndStatusAndAvailableSeatsGreaterThanAndDepartureTimeAfterOrderByDepartureTimeAsc(
+            String rideType, String status, int seats, LocalDateTime after);
+
+    boolean existsByDriverIdAndRideTypeAndStatusIn(Long driverId, String rideType, List<String> statuses);
 }

@@ -212,7 +212,7 @@ public class DriverVerificationService {
                     flags.add("ANALYZER_UNAVAILABLE");
                 } else {
                     boolean expiryOk = "EXACT".equals(a.expiry());
-                    boolean numberOk = !"NONE".equals(a.number());
+                    boolean numberOk = "EXACT".equals(a.number());
 
                     if (!expiryOk || !numberOk) {
                         // the first attempts are sent back for a retake; after that a person looks at it

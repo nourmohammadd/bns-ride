@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import com.bns.bnsride.service.DriverVerificationService;
+import com.bns.bnsride.maps.TripGeoService;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -36,15 +37,18 @@ public class TripController {
     private final UserRepository userRepository;
     private final UniversityRepository universityRepository;
     private final DriverVerificationService verification;
+    private final TripGeoService tripGeo;
 
     public TripController(TripRepository tripRepository,
                           UserRepository userRepository,
                           UniversityRepository universityRepository,
-                          DriverVerificationService verification) {
+                          DriverVerificationService verification,
+                          TripGeoService tripGeo) {
         this.tripRepository = tripRepository;
         this.userRepository = userRepository;
         this.universityRepository = universityRepository;
         this.verification = verification;
+        this.tripGeo = tripGeo;
     }
 
     public static TripResponse toResponse(Trip t) {
@@ -66,7 +70,11 @@ public class TripController {
                 direction,
                 d.getId(),
                 d.averageRating(),
-                d.getRatingCount()
+                d.getRatingCount(),
+                t.rideTypeOrDefault(),
+                t.hasRouteCoordinates(),
+                t.getRouteDistanceMeters(),
+                t.getRouteDurationSeconds()
         );
     }
 
@@ -104,6 +112,9 @@ public class TripController {
                     .body(Map.of("error", "Location is required"));
         }
 
+        // Google Maps (added): instant rides leave "in N minutes" by the server clock
+        tripGeo.applyInstantDeparture(req);
+
         LocalDateTime departure;
         try {
             departure = LocalDateTime.parse(req.getDepartureTime());
@@ -134,6 +145,12 @@ public class TripController {
                     .body(Map.of("error", "Only female drivers can offer female-only rides"));
         }
 
+        // Google Maps (added): ride type + map locations; all optional for scheduled rides
+        String mapsError = tripGeo.validate(req, driver, direction, departure);
+        if (mapsError != null) {
+            return ResponseEntity.badRequest().body(Map.of("error", mapsError));
+        }
+
         String other = req.getOtherLocation().trim();
 
         Trip trip = new Trip();
@@ -152,7 +169,9 @@ public class TripController {
         trip.setAvailableSeats(req.getSeats());
         trip.setFemaleOnly(req.isFemaleOnly());
         trip.setStatus("OPEN");
+        tripGeo.apply(trip, req, university);        // added: coordinates + planned road route
         tripRepository.save(trip);
+        tripGeo.afterSave(trip, req, driver);        // added: an instant ride starts sharing the driver's position
 
         return ResponseEntity.ok(toResponse(trip));
     }

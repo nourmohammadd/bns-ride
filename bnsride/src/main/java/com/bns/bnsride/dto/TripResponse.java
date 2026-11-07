@@ -15,6 +15,11 @@ public record TripResponse(
         String direction,
         Long driverId,
         Double driverRating,
-        int driverRatingCount
+        int driverRatingCount,
+        // added for Google Maps (exact coordinates are only served by /api/trips/{id}/route to authorized users)
+        String rideType,
+        boolean hasCoordinates,
+        Integer routeDistanceMeters,
+        Integer routeDurationSeconds
 ) {
 }
