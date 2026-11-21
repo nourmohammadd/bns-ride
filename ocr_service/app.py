@@ -23,6 +23,8 @@ def analyze_route():
             request.form.get("expiryDate", ""),
             request.form.get("claimedNumber", ""),
             request.form.get("fullName", ""),
+            request.form.get("familyName", ""),   # field 1 on the license, as printed (English)
+            request.form.get("givenName", ""),    # field 2 on the license, as printed (English)
         )
     except ValueError as e:
         return Response(f"error={e}\n", status=400, mimetype="text/plain")

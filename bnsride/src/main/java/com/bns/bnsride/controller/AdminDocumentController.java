@@ -7,6 +7,7 @@ import com.bns.bnsride.repository.UserRepository;
 import com.bns.bnsride.service.AuditService;
 import com.bns.bnsride.service.DocumentImageService;
 import com.bns.bnsride.service.DriverVerificationService;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -20,6 +21,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -33,7 +38,7 @@ public class AdminDocumentController {
                       String driverName, String email, String documentNumber, String plateNumber,
                       String vehicle, Integer vehicleSeats, String expiryDate, int riskScore,
                       String flags, String note, String createdAt, String decidedBy,
-                      String decidedAt) {
+                      String decidedAt, String nameOnLicense, long daysLeft) {
     }
 
     private final DriverDocumentRepository documents;
@@ -69,19 +74,57 @@ public class AdminDocumentController {
                 d.getExpiryDate().toString(), d.getRiskScore(), d.getRiskFlags(), d.getDecisionNote(),
                 d.getCreatedAt().toString(),
                 d.getDecidedBy() == null ? null : d.getDecidedBy().getFullName(),
-                d.getDecidedAt() == null ? null : d.getDecidedAt().toString());
+                d.getDecidedAt() == null ? null : d.getDecidedAt().toString(),
+                d.getLicenseFamilyName() == null ? null
+                        : d.getLicenseFamilyName() + " / " + d.getLicenseGivenName(),
+                ChronoUnit.DAYS.between(LocalDate.now(), d.getExpiryDate()));
     }
 
     private static String reasonOf(Map<String, String> body) {
         return body == null || body.get("reason") == null ? "" : body.get("reason").trim();
     }
 
+    /**
+     * status: NEEDS_REVIEW (default), APPROVED, REJECTED, EXPIRED, SUPERSEDED or ALL
+     * type: DRIVING_LICENSE or VEHICLE_LICENSE
+     * q: driver name or email, license number, plate, vehicle
+     * expiringDays: only approved documents that expire within that many days
+     */
     @GetMapping
-    public List<Row> list(@RequestParam(defaultValue = "NEEDS_REVIEW") String status) {
-        List<DriverDocument> list = "ALL".equalsIgnoreCase(status)
-                ? documents.findTop200ByOrderByIdDesc()
-                : documents.findByStatusOrderByIdAsc(status.trim().toUpperCase(Locale.ROOT));
-        return list.stream().limit(200).map(AdminDocumentController::toRow).toList();
+    public List<Row> list(@RequestParam(defaultValue = "NEEDS_REVIEW") String status,
+                          @RequestParam(required = false) String type,
+                          @RequestParam(required = false) String q,
+                          @RequestParam(required = false) Integer expiringDays) {
+        String st = status.trim().toUpperCase(Locale.ROOT);
+        String needle = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+        LocalDate today = LocalDate.now();
+
+        List<DriverDocument> matched = new ArrayList<>(documents.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
+                .filter(x -> expiringDays != null
+                        ? "APPROVED".equals(x.getStatus())
+                        && !x.getExpiryDate().isBefore(today)
+                        && !x.getExpiryDate().isAfter(today.plusDays(expiringDays))
+                        : "ALL".equals(st) || st.equals(x.getStatus()))
+                .filter(x -> type == null || type.isBlank() || type.equalsIgnoreCase(x.getType()))
+                .filter(x -> needle.isEmpty()
+                        || has(x.getUser().getFullName(), needle)
+                        || has(x.getUser().getUniversityEmail(), needle)
+                        || has(x.getDocumentNumber(), needle)
+                        || has(x.getPlateNumber(), needle)
+                        || has(x.getVehicleMake(), needle)
+                        || has(x.getVehicleModel(), needle))
+                .toList());
+
+        if (expiringDays != null) {
+            matched.sort((a, b) -> a.getExpiryDate().compareTo(b.getExpiryDate()));
+        } else if ("NEEDS_REVIEW".equals(st)) {
+            Collections.reverse(matched); // first come, first served
+        }
+        return matched.stream().limit(300).map(AdminDocumentController::toRow).toList();
+    }
+
+    private static boolean has(String value, String needle) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(needle);
     }
 
     // every time an admin opens a document photo it is written to the audit log

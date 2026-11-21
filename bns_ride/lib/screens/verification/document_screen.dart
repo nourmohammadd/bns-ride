@@ -28,6 +28,8 @@ class DocumentScreen extends StatefulWidget {
 
 class _DocumentScreenState extends State<DocumentScreen> {
   final _number = TextEditingController();
+  final _family = TextEditingController(); // license field 1
+  final _given = TextEditingController(); // license field 2
   final _make = TextEditingController();
   final _model = TextEditingController();
   final _year = TextEditingController();
@@ -60,6 +62,8 @@ class _DocumentScreenState extends State<DocumentScreen> {
   @override
   void dispose() {
     _number.dispose();
+    _family.dispose();
+    _given.dispose();
     _make.dispose();
     _model.dispose();
     _year.dispose();
@@ -119,7 +123,9 @@ class _DocumentScreenState extends State<DocumentScreen> {
       initialDate: _expiry ?? today.add(const Duration(days: 365)),
       firstDate: today,
       lastDate: DateTime(now.year + 15, now.month, now.day),
-      helpText: 'Expiry date on the document',
+      helpText: _isVehicle
+          ? 'Expiry date on the document'
+          : 'Expiry date (field 4b on the license)',
     );
     if (picked != null) setState(() => _expiry = picked);
   }
@@ -135,6 +141,15 @@ class _DocumentScreenState extends State<DocumentScreen> {
     }
     if (_number.text.trim().isEmpty) {
       return _isVehicle ? 'Enter the plate number' : 'Enter the license number';
+    }
+    if (!_isVehicle) {
+      final namePart = RegExp(r"^[A-Za-z][A-Za-z '\-]{1,39}$");
+      if (!namePart.hasMatch(_family.text.trim())) {
+        return 'Enter the family name as printed in English on the license (field 1)';
+      }
+      if (!namePart.hasMatch(_given.text.trim())) {
+        return 'Enter the given name as printed in English on the license (field 2)';
+      }
     }
     if (_isVehicle) {
       if (_make.text.trim().isEmpty || _model.text.trim().isEmpty) {
@@ -173,6 +188,8 @@ class _DocumentScreenState extends State<DocumentScreen> {
         });
       } else {
         fields['documentNumber'] = _number.text.trim();
+        fields['familyName'] = _family.text.trim();
+        fields['givenName'] = _given.text.trim();
       }
 
       final summary = await ApiService.submitDocument(
@@ -184,12 +201,17 @@ class _DocumentScreenState extends State<DocumentScreen> {
       if (!mounted) return;
 
       final state = _isVehicle ? summary.vehicle : summary.license;
+
+      final underReview =
+          state.status == 'NEEDS_REVIEW' ||
+          state.pendingStatus == 'NEEDS_REVIEW';
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            state.status == 'APPROVED'
-                ? 'Document accepted'
-                : 'Sent. We will notify you after the review',
+            underReview
+                ? 'Sent. We will notify you after the review'
+                : 'Document accepted',
           ),
         ),
       );
@@ -373,10 +395,24 @@ class _DocumentScreenState extends State<DocumentScreen> {
               label: _isVehicle ? 'Plate number' : 'License number',
               hint: _isVehicle
                   ? 'As printed on the vehicle license'
-                  : 'As printed on the license',
+                  : 'The number next to "5." on the license',
               controller: _number,
             ),
             const SizedBox(height: 16),
+            if (!_isVehicle) ...[
+              BnsTextField(
+                label: 'Family name (field 1)',
+                hint: 'In English, as printed on the license',
+                controller: _family,
+              ),
+              const SizedBox(height: 16),
+              BnsTextField(
+                label: 'Given name (field 2)',
+                hint: 'In English, as printed on the license',
+                controller: _given,
+              ),
+              const SizedBox(height: 16),
+            ],
             if (_isVehicle) ...[
               BnsTextField(
                 label: 'Make',

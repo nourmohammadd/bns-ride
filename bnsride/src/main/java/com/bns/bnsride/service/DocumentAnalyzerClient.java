@@ -23,10 +23,21 @@ public class DocumentAnalyzerClient {
 
     private static final Logger log = LoggerFactory.getLogger(DocumentAnalyzerClient.class);
 
+    /**
+     * expiry     EXACT / NONE         the typed date is printed AND is the latest date on the document
+     * number     EXACT / NEAR / NONE  the typed license number or plate
+     * structure  OK / WEAK / SKIP     does the photo carry the printed structure of the real document
+     * family     EXACT / NEAR / NONE / SKIP   typed family name (field 1) is on the card
+     * given      same for the given name (field 2)
+     * order      OK / BAD / UNKNOWN   family name printed above the given name
+     * bind       GOOD / WEAK / NONE / UNKNOWN  the names on the card belong to the account name
+     */
     public record Result(boolean available, String expiry, String number, boolean typeEvidence,
-                         boolean nameChecked, int nameMatched, int nameTotal) {
+                         boolean nameChecked, int nameMatched, int nameTotal,
+                         String structure, String family, String given, String order, String bind) {
         static Result unavailable() {
-            return new Result(false, "NONE", "NONE", false, false, 0, 0);
+            return new Result(false, "NONE", "NONE", false, false, 0, 0,
+                    "SKIP", "SKIP", "SKIP", "UNKNOWN", "UNKNOWN");
         }
     }
 
@@ -48,7 +59,8 @@ public class DocumentAnalyzerClient {
     }
 
     public Result analyze(byte[] jpeg, String docType, LocalDate expiry,
-                          String claimedNumber, String fullName) {
+                          String claimedNumber, String fullName,
+                          String familyName, String givenName) {
         if (!enabled() || jpeg == null) return Result.unavailable();
 
         String boundary = "----bns" + UUID.randomUUID();
@@ -58,6 +70,8 @@ public class DocumentAnalyzerClient {
             field(body, boundary, "expiryDate", expiry.toString());
             field(body, boundary, "claimedNumber", claimedNumber == null ? "" : claimedNumber);
             field(body, boundary, "fullName", fullName == null ? "" : fullName);
+            field(body, boundary, "familyName", familyName == null ? "" : familyName);
+            field(body, boundary, "givenName", givenName == null ? "" : givenName);
             write(body, "--" + boundary + "\r\n");
             write(body, "Content-Disposition: form-data; name=\"file\"; filename=\"document.jpg\"\r\n");
             write(body, "Content-Type: image/jpeg\r\n\r\n");
@@ -88,7 +102,12 @@ public class DocumentAnalyzerClient {
                     "true".equals(kv.get("typeEvidence")),
                     "true".equals(kv.get("nameChecked")),
                     intOf(kv.get("nameMatched")),
-                    intOf(kv.get("nameTotal")));
+                    intOf(kv.get("nameTotal")),
+                    kv.getOrDefault("structure", "SKIP"),
+                    kv.getOrDefault("family", "SKIP"),
+                    kv.getOrDefault("given", "SKIP"),
+                    kv.getOrDefault("order", "UNKNOWN"),
+                    kv.getOrDefault("bind", "UNKNOWN"));
         } catch (IOException e) {
             log.warn("Document analyzer is not reachable: {}", e.getMessage());
             return Result.unavailable();
