@@ -61,7 +61,14 @@ public class DriverDocument {
 
     private int riskScore;
 
-    @Column(length = 200)
+    // field 1 and field 2 of the driving license, as typed by the driver (upper case, English)
+    @Column(length = 60)
+    private String licenseFamilyName;
+
+    @Column(length = 60)
+    private String licenseGivenName;
+
+    @Column(length = 400)
     private String riskFlags;
 
     @Column(length = 300)
@@ -125,6 +132,12 @@ public class DriverDocument {
 
     public Long getImageDhash() { return imageDhash; }
     public void setImageDhash(Long imageDhash) { this.imageDhash = imageDhash; }
+
+    public String getLicenseFamilyName() { return licenseFamilyName; }
+    public void setLicenseFamilyName(String licenseFamilyName) { this.licenseFamilyName = licenseFamilyName; }
+
+    public String getLicenseGivenName() { return licenseGivenName; }
+    public void setLicenseGivenName(String licenseGivenName) { this.licenseGivenName = licenseGivenName; }
 
     public int getRiskScore() { return riskScore; }
     public void setRiskScore(int riskScore) { this.riskScore = riskScore; }

@@ -21,6 +21,8 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
@@ -40,6 +42,7 @@ public class DriverVerificationService {
     private static final List<String> ACTIVE = List.of("APPROVED", "NEEDS_REVIEW");
     private static final Pattern PLATE = Pattern.compile("^[A-Z0-9]{3,10}$");
     private static final Pattern LICENSE_NO = Pattern.compile("^[A-Z0-9]{4,20}$");
+    private static final Pattern NAME_PART = Pattern.compile("^[A-Za-z][A-Za-z '\\-]{1,39}$");
 
     public static class RateLimited extends RuntimeException {
         public RateLimited(String message) {
@@ -76,12 +79,14 @@ public class DriverVerificationService {
     private final DriverDocumentRepository documents;
     private final DocumentImageService images;
     private final DocumentAnalyzerClient analyzer;
+    private final VehicleRegistryClient registry;
     private final NotificationService notifications;
     private final TripRepository trips;
     private final TripCancellationService cancellation;
     private final boolean required;
     private final boolean autoApprove;
     private final boolean analyzerRequired;
+    private final boolean firstAlwaysReview;
 
     private final SecureRandom random = new SecureRandom();
     private final Map<String, ChallengeData> challenges = new ConcurrentHashMap<>();
@@ -91,21 +96,25 @@ public class DriverVerificationService {
     public DriverVerificationService(DriverDocumentRepository documents,
                                      DocumentImageService images,
                                      DocumentAnalyzerClient analyzer,
+                                     VehicleRegistryClient registry,
                                      NotificationService notifications,
                                      TripRepository trips,
                                      TripCancellationService cancellation,
                                      @Value("${app.verification.required:true}") boolean required,
                                      @Value("${app.verification.auto-approve-basic:true}") boolean autoApprove,
-                                     @Value("${app.verification.analyzer-required:false}") boolean analyzerRequired) {
+                                     @Value("${app.verification.analyzer-required:false}") boolean analyzerRequired,
+                                     @Value("${app.verification.first-always-review:true}") boolean firstAlwaysReview) {
         this.documents = documents;
         this.images = images;
         this.analyzer = analyzer;
+        this.registry = registry;
         this.notifications = notifications;
         this.trips = trips;
         this.cancellation = cancellation;
         this.required = required;
         this.autoApprove = autoApprove;
         this.analyzerRequired = analyzerRequired;
+        this.firstAlwaysReview = firstAlwaysReview;
     }
 
     // ---------------- live capture session ----------------
@@ -152,6 +161,8 @@ public class DriverVerificationService {
         List<String> flags = new ArrayList<>();
         int score = 0;
         String claimed;
+        String familyName = "";
+        String givenName = "";
 
         if (DRIVING.equals(type)) {
             String number = clean(f.get("documentNumber"));
@@ -166,6 +177,11 @@ public class DriverVerificationService {
             }
             doc.setDocumentNumber(number);
             claimed = number;
+            // field 1 and field 2 of the license, as printed in English
+            familyName = englishName(f.get("familyName"), "family name", 1);
+            givenName = englishName(f.get("givenName"), "given name", 2);
+            doc.setLicenseFamilyName(familyName);
+            doc.setLicenseGivenName(givenName);
         } else {
             String plate = clean(f.get("plateNumber"));
             if (!PLATE.matcher(plate).matches()) {
@@ -202,7 +218,8 @@ public class DriverVerificationService {
             // read the photo and check that what was typed is really on the document
             if (analyzer.enabled()) {
                 DocumentAnalyzerClient.Result a = analyzer.analyze(
-                        images.read(img.fileName()), type, doc.getExpiryDate(), claimed, user.getFullName());
+                        images.read(img.fileName()), type, doc.getExpiryDate(), claimed, user.getFullName(),
+                        familyName, givenName);
 
                 if (!a.available()) {
                     if (analyzerRequired) {
@@ -211,13 +228,22 @@ public class DriverVerificationService {
                     }
                     flags.add("ANALYZER_UNAVAILABLE");
                 } else {
+                    // a photo that does not look like the real card is always sent back, it never reaches the admin
+                    if (DRIVING.equals(type) && "FAIL".equals(a.structure())) {
+                        int tries = registerFailure(user.getId(), type);
+                        throw new IllegalArgumentException(tries >= MAX_ANALYSIS_FAILURES
+                                ? "We could not accept this photo as a Palestinian driving license. Use the real card, flat and in good light. If it is real and keeps failing, contact BNS Ride support"
+                                : "This does not look like a Palestinian driving license. Lay the card flat in good light, with all four corners visible, and retake the photo");
+                    }
                     boolean expiryOk = "EXACT".equals(a.expiry());
                     boolean numberOk = "EXACT".equals(a.number());
+                    boolean namesOk = !DRIVING.equals(type)
+                            || (!"NONE".equals(a.family()) && !"NONE".equals(a.given()));
 
-                    if (!expiryOk || !numberOk) {
+                    if (!expiryOk || !numberOk || !namesOk) {
                         // the first attempts are sent back for a retake; after that a person looks at it
                         if (registerFailure(user.getId(), type) < MAX_ANALYSIS_FAILURES) {
-                            throw new IllegalArgumentException(mismatchMessage(type, expiryOk, numberOk));
+                            throw new IllegalArgumentException(mismatchMessage(type, expiryOk, numberOk, namesOk));
                         }
                         flags.add("PHOTO_DOES_NOT_MATCH_DATA");
                         score += 60;
@@ -243,6 +269,33 @@ public class DriverVerificationService {
                         }
                     }
 
+                    if (DRIVING.equals(type)) {
+                        // the names printed on the card must belong to this account (spelling may differ:
+                        // Rouzan / Razan / رزان), and field 1 must be the one printed above field 2
+                        if ("NONE".equals(a.bind())) {
+                            flags.add("CARD_NAME_NOT_ACCOUNT_NAME");
+                            score += 60;
+                            nameOk = false;
+                        } else if (!"GOOD".equals(a.bind())) {
+                            flags.add("ACCOUNT_NAME_UNCLEAR");
+                            score += 40;
+                            nameOk = false;
+                        }
+                        if ("BAD".equals(a.order())) {
+                            flags.add("NAME_ORDER_SWAPPED");
+                            score += 30;
+                            nameOk = false;
+                        }
+                        if ("WEAK".equals(a.structure())) {
+                            flags.add("LAYOUT_NOT_RECOGNISED");
+                            score += 40;
+                        }
+                    }
+                    if ("NEAR".equals(a.number())) {
+                        flags.add("NUMBER_NEAR_MATCH");
+                        score += 40;
+                    }
+
                     // VERIFIED = everything typed was found in the photo and nothing looked wrong.
                     // A driving license also needs the name to have been compared.
                     boolean nameCompared = !DRIVING.equals(type) || a.nameChecked();
@@ -253,13 +306,24 @@ public class DriverVerificationService {
                 }
             }
 
+            if (VEHICLE.equals(type)) {
+                score += registryCheck(doc, claimed, flags);
+                if (!flags.isEmpty()) {
+                    level = "BASIC";
+                }
+            }
+
             doc.setImageFile(img.fileName());
             doc.setImageSha256(img.sha256());
             doc.setImageDhash(img.dhash());
             doc.setRiskScore(score);
-            doc.setRiskFlags(flags.isEmpty() ? null : String.join(",", flags));
+            String joined = String.join(",", flags);
+            doc.setRiskFlags(flags.isEmpty() ? null : joined.substring(0, Math.min(joined.length(), 400)));
 
-            boolean review = !autoApprove || score >= REVIEW_THRESHOLD;
+            // Automatic approval only when every check was clean (VERIFIED) AND this is a renewal of a
+            // document an admin already approved. The first document of each kind is always seen by a person.
+            boolean trusted = !firstAlwaysReview || isRenewal(user, type, claimed);
+            boolean review = !autoApprove || score >= REVIEW_THRESHOLD || !trusted || !"VERIFIED".equals(level);
             doc.setStatus(review ? "NEEDS_REVIEW" : "APPROVED");
             doc.setLevel(review ? null : level);
             documents.save(doc);
@@ -270,9 +334,21 @@ public class DriverVerificationService {
             challenges.remove(token);
 
             if (review) {
-                notifications.send(user, "DOCUMENT_REVIEW", label(type) + " under review",
-                        "We are checking your " + label(type).toLowerCase(Locale.ROOT)
-                                + ". You will be notified as soon as it is done", null);
+                // a document that is still valid stays valid while the new one is checked
+                DriverDocument current = null;
+                for (DriverDocument x : documents.findByUserIdAndTypeOrderByIdDesc(user.getId(), type)) {
+                    if (!x.getId().equals(doc.getId()) && "APPROVED".equals(x.getStatus())) {
+                        current = x;
+                        break;
+                    }
+                }
+                String text = current != null
+                        ? "We are checking your new " + label(type).toLowerCase(Locale.ROOT)
+                          + ". Your current one stays valid until " + current.getExpiryDate()
+                          + ". You will be notified as soon as it is done"
+                        : "We are checking your " + label(type).toLowerCase(Locale.ROOT)
+                          + ". You will be notified as soon as it is done";
+                notifications.send(user, "DOCUMENT_REVIEW", label(type) + " under review", text, null);
             } else {
                 notifications.send(user, "DOCUMENT_APPROVED", label(type) + " accepted",
                         "Your " + label(type).toLowerCase(Locale.ROOT) + " is on file until "
@@ -294,18 +370,55 @@ public class DriverVerificationService {
         return list.size();
     }
 
-    private static String mismatchMessage(String type, boolean expiryOk, boolean numberOk) {
+    private static String mismatchMessage(String type, boolean expiryOk, boolean numberOk, boolean namesOk) {
         String what = DRIVING.equals(type) ? "license number" : "plate number";
-        String problem;
-        if (!expiryOk && !numberOk) {
-            problem = "the expiry date and the " + what;
-        } else if (!expiryOk) {
-            problem = "the expiry date";
-        } else {
-            problem = "the " + what;
-        }
-        return "We could not find " + problem + " you entered in the photo. "
+        List<String> problems = new ArrayList<>();
+        if (!expiryOk) problems.add("the expiry date");
+        if (!numberOk) problems.add("the " + what);
+        if (!namesOk) problems.add("the name");
+        return "We could not find " + String.join(" and ", problems) + " you entered in the photo. "
                 + "Check what you typed, then retake the photo flat and in good light";
+    }
+
+    // a plate that exists in the Israeli registry must match what the driver typed; not found says nothing
+    private int registryCheck(DriverDocument doc, String plate, List<String> flags) {
+        Optional<VehicleRegistryClient.Info> info = registry.lookup(plate);
+        if (info.isEmpty()) return 0;
+        int add = 0;
+        Integer year = info.get().year();
+        if (year != null && doc.getVehicleYear() != null && !year.equals(doc.getVehicleYear())) {
+            flags.add("REGISTRY_YEAR_DIFFERS");
+            add += 30;
+        }
+        LocalDate until = info.get().validUntil();
+        if (until != null && !until.equals(doc.getExpiryDate())) {
+            flags.add("REGISTRY_EXPIRY_DIFFERS");
+            add += 20;
+        }
+        return add;
+    }
+
+    // same license number / plate as a document an admin approved before (and not withdrawn since)
+    private boolean isRenewal(User user, String type, String number) {
+        for (DriverDocument d : documents.findByUserIdAndTypeOrderByIdDesc(user.getId(), type)) {
+            boolean sameItem = DRIVING.equals(type)
+                    ? Objects.equals(d.getDocumentNumber(), number)
+                    : Objects.equals(d.getPlateNumber(), number);
+            if (sameItem && "REVIEWED".equals(d.getLevel()) && d.getDecidedBy() != null
+                    && List.of("APPROVED", "EXPIRED", "SUPERSEDED").contains(d.getStatus())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String englishName(String raw, String what, int field) {
+        String s = raw == null ? "" : raw.trim().replaceAll("\\s+", " ");
+        if (!NAME_PART.matcher(s).matches()) {
+            throw new IllegalArgumentException("Enter the " + what
+                    + " exactly as printed in English on the license (field " + field + ")");
+        }
+        return s.toUpperCase(Locale.ROOT);
     }
 
     private boolean nearDuplicate(long hash, Long userId) {

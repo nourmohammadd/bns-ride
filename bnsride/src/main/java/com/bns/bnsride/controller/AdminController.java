@@ -2,13 +2,17 @@ package com.bns.bnsride.controller;
 
 import com.bns.bnsride.model.AuditLog;
 import com.bns.bnsride.model.Booking;
+import com.bns.bnsride.model.DriverDocument;
 import com.bns.bnsride.model.Rating;
+import com.bns.bnsride.model.Report;
 import com.bns.bnsride.model.Trip;
 import com.bns.bnsride.model.University;
 import com.bns.bnsride.model.User;
 import com.bns.bnsride.repository.AuditLogRepository;
 import com.bns.bnsride.repository.BookingRepository;
+import com.bns.bnsride.repository.DriverDocumentRepository;
 import com.bns.bnsride.repository.RatingRepository;
+import com.bns.bnsride.repository.ReportRepository;
 import com.bns.bnsride.repository.TripRepository;
 import com.bns.bnsride.repository.UniversityRepository;
 import com.bns.bnsride.repository.UserRepository;
@@ -30,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -61,6 +66,8 @@ public class AdminController {
     private final BookingRepository bookingRepository;
     private final RatingRepository ratingRepository;
     private final AuditLogRepository auditLogRepository;
+    private final DriverDocumentRepository documentRepository;
+    private final ReportRepository reportRepository;
     private final AuditService auditService;
     private final NotificationService notifications;
 
@@ -70,6 +77,8 @@ public class AdminController {
                            BookingRepository bookingRepository,
                            RatingRepository ratingRepository,
                            AuditLogRepository auditLogRepository,
+                           DriverDocumentRepository documentRepository,
+                           ReportRepository reportRepository,
                            AuditService auditService,
                            NotificationService notifications) {
         this.userRepository = userRepository;
@@ -78,6 +87,8 @@ public class AdminController {
         this.bookingRepository = bookingRepository;
         this.ratingRepository = ratingRepository;
         this.auditLogRepository = auditLogRepository;
+        this.documentRepository = documentRepository;
+        this.reportRepository = reportRepository;
         this.auditService = auditService;
         this.notifications = notifications;
     }
@@ -111,9 +122,23 @@ public class AdminController {
                            Long targetId, String details, String createdAt) {
     }
 
+    public record DocBrief(Long id, String type, String status, String level,
+                           String expiryDate, String number) {
+    }
+
+    public record IncidentBrief(Long id, String category, String status, String reporter,
+                                String createdAt) {
+    }
+
+    public record RatingBrief(int score, String comment, String rater, String createdAt) {
+    }
+
     public record UserDetail(UserRow user, String suspendedReason, String suspendedAt,
                              long tripsPosted, long tripsCompleted, long bookings,
-                             long bookingsConfirmed, List<AuditRow> history) {
+                             long bookingsConfirmed, List<AuditRow> history,
+                             List<DocBrief> documents, long incidentsAgainst,
+                             List<IncidentBrief> incidents, long incidentsFiled,
+                             List<RatingBrief> recentRatings) {
     }
 
     public record ActionResult(UserRow user, int tripsCancelled, int bookingsCancelled) {
@@ -333,7 +358,8 @@ public class AdminController {
     public UsersPage users(@RequestParam(required = false) String q,
                            @RequestParam(required = false) String role,
                            @RequestParam(required = false) String status,
-                           @RequestParam(required = false) Long universityId) {
+                           @RequestParam(required = false) Long universityId,
+                           @RequestParam(required = false) String sort) {
         String needle = q == null ? "" : q.trim().toLowerCase();
 
         List<User> matched = userRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).stream()
@@ -346,10 +372,24 @@ public class AdminController {
                         || u.getFullName().toLowerCase().contains(needle)
                         || u.getUniversityEmail().toLowerCase().contains(needle)
                         || (u.getPhone() != null && u.getPhone().contains(needle)))
+                .sorted(userOrder(sort))
                 .toList();
 
         return new UsersPage(matched.size(),
                 matched.stream().limit(LIMIT).map(AdminController::toRow).toList());
+    }
+
+    // newest (default) | rating_low | no_shows
+    private static Comparator<User> userOrder(String sort) {
+        if ("rating_low".equals(sort)) {
+            return Comparator.comparing((User u) -> u.averageRating() == null ? 99.0 : u.averageRating())
+                    .thenComparing(User::getId, Comparator.reverseOrder());
+        }
+        if ("no_shows".equals(sort)) {
+            return Comparator.comparingInt(User::getNoShowCount).reversed()
+                    .thenComparing(User::getId, Comparator.reverseOrder());
+        }
+        return Comparator.comparing(User::getId, Comparator.reverseOrder());
     }
 
     @GetMapping("/users/{id}")
@@ -370,7 +410,35 @@ public class AdminController {
                 bookings.size(),
                 bookings.stream().filter(b -> "CONFIRMED".equals(b.getStatus())).count(),
                 auditLogRepository.findTop10ByTargetTypeAndTargetIdOrderByCreatedAtDesc("USER", id)
-                        .stream().map(AdminController::toAudit).toList()));
+                        .stream().map(AdminController::toAudit).toList(),
+                documentsOf(id),
+                reportRepository.countByReportedId(id),
+                reportRepository.findTop5ByReportedIdOrderByIdDesc(id).stream()
+                        .map(AdminController::toIncident).toList(),
+                reportRepository.countByReporterId(id),
+                ratingRepository.findAll().stream()
+                        .filter(r -> r.getRatee().getId().equals(id))
+                        .sorted(Comparator.comparing(Rating::getId).reversed())
+                        .limit(5)
+                        .map(r -> new RatingBrief(r.getScore(), r.getComment(),
+                                r.getRater().getFullName(), r.getCreatedAt().toString()))
+                        .toList()));
+    }
+
+    private List<DocBrief> documentsOf(Long userId) {
+        List<DocBrief> out = new ArrayList<>();
+        for (String type : List.of("DRIVING_LICENSE", "VEHICLE_LICENSE")) {
+            documentRepository.findByUserIdAndTypeOrderByIdDesc(userId, type).stream().limit(2).forEach(d ->
+                    out.add(new DocBrief(d.getId(), d.getType(), d.getStatus(), d.getLevel(),
+                            d.getExpiryDate().toString(),
+                            d.getPlateNumber() != null ? d.getPlateNumber() : d.getDocumentNumber())));
+        }
+        return out;
+    }
+
+    private static IncidentBrief toIncident(Report r) {
+        return new IncidentBrief(r.getId(), r.getCategory(), r.getStatus(),
+                r.getReporter().getFullName(), r.getCreatedAt().toString());
     }
 
     @PostMapping("/users/{id}/suspend")
