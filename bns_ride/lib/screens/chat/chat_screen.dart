@@ -9,6 +9,7 @@ import '../../models/chat.dart';
 import '../../services/api_service.dart';
 import '../../services/session_service.dart';
 import '../auth/login_screen.dart';
+import '../../core/widgets/report_sheet.dart';
 
 // Arabic glyph fallback. Ignored safely if the font is not bundled.
 const _fallback = ['NotoNaskhArabic'];
@@ -335,10 +336,29 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Future<void> _report() async {
+    final sent = await showReportSheet(
+      context,
+      bookingId: widget.bookingId,
+      partnerName: widget.partnerName,
+    );
+    if (!mounted || !sent) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Thank you. Our team will look into it')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          IconButton(
+            tooltip: 'Report a problem',
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: _report,
+          ),
+        ],
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

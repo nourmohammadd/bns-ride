@@ -82,24 +82,32 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> commute() async {
-    final response = await http.get(Uri.parse('$baseUrl/commute'), headers: _headers(auth: true))
+    final response = await http
+        .get(Uri.parse('$baseUrl/commute'), headers: _headers(auth: true))
         .timeout(const Duration(seconds: 15));
     return _handle(response) as Map<String, dynamic>;
   }
 
-  static Future<Map<String, dynamic>> saveCommute(Map<String, dynamic> schedule) =>
-      _post('/commute', schedule, auth: true);
+  static Future<Map<String, dynamic>> saveCommute(
+    Map<String, dynamic> schedule,
+  ) => _post('/commute', schedule, auth: true);
 
   static Future<List<dynamic>> weeklySuggestions() =>
       _getList('/commute/suggestions', auth: true);
 
-  static Future<Map<String, dynamic>> requestSuggestion(Map ride, {bool repeat=false}) =>
-      _post(repeat ? '/commute/partners' : '/commute/request', {
-        'driverId': ride['driverId'], 'date': ride['date'], 'inbound': ride['inbound'],
-      }, auth: true);
+  static Future<Map<String, dynamic>> requestSuggestion(
+    Map ride, {
+    bool repeat = false,
+  }) => _post(repeat ? '/commute/partners' : '/commute/request', {
+    'driverId': ride['driverId'],
+    'date': ride['date'],
+    'inbound': ride['inbound'],
+  }, auth: true);
 
-  static Future<List<dynamic>> commutePartners() => _getList('/commute/partners', auth:true);
-  static Future<Map<String,dynamic>> stopPartner(int id) => _post('/commute/partners/$id/stop',{},auth:true);
+  static Future<List<dynamic>> commutePartners() =>
+      _getList('/commute/partners', auth: true);
+  static Future<Map<String, dynamic>> stopPartner(int id) =>
+      _post('/commute/partners/$id/stop', {}, auth: true);
 
   // ---------- auth ----------
 
@@ -371,6 +379,18 @@ class ApiService {
         .timeout(const Duration(seconds: 10));
     return ChatThread.fromJson(_handle(response) as Map<String, dynamic>);
   }
+  // ---------- reports ----------
+
+  // reports the other person of a trip; the server works out who that is from the booking
+  static Future<Map<String, dynamic>> submitReport({
+    required int bookingId,
+    required String category,
+    String details = '',
+  }) => _post('/reports', {
+    'bookingId': bookingId,
+    'category': category,
+    'details': details,
+  }, auth: true);
 
   static Future<ChatMessage> sendMessage(int bookingId, String text) async {
     final data = await _post('/bookings/$bookingId/messages', {
@@ -417,11 +437,10 @@ class ApiService {
     request.fields.addAll(fields);
     request.files.add(await http.MultipartFile.fromPath('file', filePath));
 
-    final streamed = await request.send().timeout(const Duration(seconds: 60));
+    final streamed = await request.send().timeout(const Duration(seconds: 120));
     final response = await http.Response.fromStream(streamed);
     return VerificationSummary.fromJson(
       _handle(response) as Map<String, dynamic>,
     );
   }
 }
-
