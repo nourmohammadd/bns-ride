@@ -19,12 +19,14 @@ class ProfileScreen extends StatefulWidget {
   final String fullName;
   final String role;
   final Future<void> Function() onLogout;
+  final Future<void> Function(String role) onRoleChanged;
 
   const ProfileScreen({
     super.key,
     required this.fullName,
     required this.role,
     required this.onLogout,
+    required this.onRoleChanged,
   });
 
   @override
@@ -36,6 +38,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _loading = true;
   bool _uploading = false;
   String? _error;
+  bool _switching = false;
 
   bool get _isDriver => widget.role == 'DRIVER';
 
@@ -177,6 +180,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     }
     if (mounted) _snack('Profile updated');
+  }
+
+  Future<void> _switchRole() async {
+    final target = _isDriver ? 'PASSENGER' : 'DRIVER';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_isDriver ? 'Switch to passenger?' : 'Switch to driver?'),
+        content: Text(
+          _isDriver
+              ? 'You will stop offering rides and can book rides instead. Your upcoming trips must be finished or cancelled first.'
+              : 'You can post trips once your driver documents are verified. Your current bookings must be finished or cancelled first.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Switch'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _switching = true);
+    try {
+      final p = await ApiService.changeRole(target);
+      final s = SessionService.current;
+      if (s != null) {
+        await SessionService.save(
+          token: s.token,
+          fullName: p.fullName,
+          role: p.role,
+        );
+      }
+      if (!mounted) return;
+      await widget.onRoleChanged(p.role);
+    } on ApiException catch (e) {
+      await _fail(e);
+    } catch (_) {
+      if (mounted) _snack('Cannot reach the server');
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
   }
 
   Future<void> _confirmLogout() async {
@@ -400,6 +449,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: Column(
             children: [
               _action(Icons.edit_outlined, 'Edit profile', _edit),
+              const Divider(height: 1),
+              _action(
+                _isDriver
+                    ? Icons.directions_walk_rounded
+                    : Icons.directions_car_outlined,
+                _isDriver ? 'Switch to passenger' : 'Switch to driver',
+                _switching ? () {} : _switchRole,
+              ),
               if (_isDriver) ...[
                 const Divider(height: 1),
                 _action(

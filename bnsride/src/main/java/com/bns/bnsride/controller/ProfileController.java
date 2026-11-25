@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import com.bns.bnsride.commute.CommuteRoleSync;
 
 import javax.imageio.ImageIO;
 import java.awt.Color;
@@ -47,17 +48,20 @@ public class ProfileController {
     private final TripRepository tripRepository;
     private final BookingRepository bookingRepository;
     private final PasswordEncoder passwordEncoder;
+    private final CommuteRoleSync commuteRoleSync;
     private final Path photoDir;
 
     public ProfileController(UserRepository userRepository,
                              TripRepository tripRepository,
                              BookingRepository bookingRepository,
                              PasswordEncoder passwordEncoder,
+                             CommuteRoleSync commuteRoleSync,
                              @Value("${app.upload-dir:uploads}") String uploadDir) {
         this.userRepository = userRepository;
         this.tripRepository = tripRepository;
         this.bookingRepository = bookingRepository;
         this.passwordEncoder = passwordEncoder;
+        this.commuteRoleSync = commuteRoleSync;
         this.photoDir = Paths.get(uploadDir, "profile").toAbsolutePath().normalize();
         try {
             Files.createDirectories(this.photoDir);
@@ -176,9 +180,45 @@ public class ProfileController {
         user.setPassword(passwordEncoder.encode(newPass));
         userRepository.save(user);
 
-        return ResponseEntity.ok(Map.of("message", "Password changed"));
+                return ResponseEntity.ok(Map.of("message", "Password changed"));
     }
 
+    private static final java.util.Set<String> LIVE = java.util.Set.of("OPEN", "FULL", "IN_PROGRESS");
+
+    @PostMapping("/api/profile/role")
+    public ResponseEntity<?> changeRole(@RequestBody Map<String, String> body,
+                                        Authentication authentication) {
+        Optional<User> found = current(authentication);
+        if (found.isEmpty()) return error(HttpStatus.UNAUTHORIZED, "User not found");
+        User user = found.get();
+
+        String role = body.get("role") == null ? "" : body.get("role").trim().toUpperCase();
+        if (!role.equals("DRIVER") && !role.equals("PASSENGER"))
+            return error(HttpStatus.BAD_REQUEST, "Role must be DRIVER or PASSENGER");
+        if ("ADMIN".equals(user.getRole()))
+            return error(HttpStatus.FORBIDDEN, "Admin accounts cannot change role");
+        if (role.equals(user.getRole())) return ResponseEntity.ok(toResponse(user));
+
+        if (role.equals("PASSENGER")) {
+            boolean liveTrips = tripRepository.findByDriverIdOrderByDepartureTimeDesc(user.getId())
+                    .stream().anyMatch(t -> LIVE.contains(t.getStatus()));
+            if (liveTrips) return error(HttpStatus.CONFLICT,
+                    "Cancel or finish your upcoming trips before switching to passenger");
+        } else {
+            boolean liveBookings = bookingRepository.findByPassengerIdOrderByCreatedAtDesc(user.getId())
+                    .stream().anyMatch(b -> ("PENDING".equals(b.getStatus()) || "CONFIRMED".equals(b.getStatus()))
+                            && LIVE.contains(b.getTrip().getStatus()));
+            if (liveBookings) return error(HttpStatus.CONFLICT,
+                    "Cancel or finish your current bookings before switching to driver");
+        }
+
+        user.setRole(role);
+        userRepository.save(user);
+        commuteRoleSync.onRoleChanged(user, role);
+        return ResponseEntity.ok(toResponse(user));
+    }
+
+    
     @PostMapping("/api/profile/photo")
     public ResponseEntity<?> uploadPhoto(@RequestParam("file") MultipartFile file,
                                          Authentication authentication) {

@@ -21,6 +21,7 @@ class ApiException implements Exception {
 class ApiService {
   // 10.0.2.2 = your computer, as seen from the Android emulator
   static const String baseUrl = 'http://10.0.2.2:8081/api';
+  //static const String baseUrl = 'https://kindness-epidermis-runny.ngrok-free.dev/api';
 
   static Map<String, String> _headers({bool auth = false}) {
     final headers = {'Content-Type': 'application/json'};
@@ -258,6 +259,11 @@ class ApiService {
       'fullName': fullName,
       'phone': phone,
     }, auth: true);
+    return Profile.fromJson(data);
+  }
+
+  static Future<Profile> changeRole(String role) async {
+    final data = await _post('/profile/role', {'role': role}, auth: true);
     return Profile.fromJson(data);
   }
 

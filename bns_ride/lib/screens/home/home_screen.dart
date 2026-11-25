@@ -30,16 +30,24 @@ class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
   int _epoch = 0;
 
-  Map<String,dynamic>? _commute;
+  Map<String, dynamic>? _commute;
   String? _commuteError;
 
   Future<void> _loadCommute() async {
     try {
       final data = await ApiService.commute();
-      if (mounted) setState(() { _commute = data; _commuteError = null; });
+      if (mounted)
+        setState(() {
+          _commute = data;
+          _commuteError = null;
+        });
     } catch (e) {
-      if (e is ApiException && e.statusCode == 401) { await _logout(); return; }
-      if (mounted) setState(() => _commuteError = 'Could not load your timetable.');
+      if (e is ApiException && e.statusCode == 401) {
+        await _logout();
+        return;
+      }
+      if (mounted)
+        setState(() => _commuteError = 'Could not load your timetable.');
     }
   }
 
@@ -67,6 +75,20 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+  }
+
+  Future<void> _roleChanged(String newRole) async {
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(
+        builder: (_) => HomeScreen(
+          fullName: SessionService.current?.fullName ?? widget.fullName,
+          role: newRole,
+        ),
+      ),
       (route) => false,
     );
   }
@@ -154,7 +176,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _body() {
     if (_commute?['eligible'] == true && _index == (_isDriver ? 3 : 4)) {
-      return CommuteScreen(data: _commute!, driver: _isDriver, onSave: _loadCommute);
+      return CommuteScreen(
+        data: _commute!,
+        driver: _isDriver,
+        onSave: _loadCommute,
+      );
     }
     if (_isDriver) {
       return switch (_index) {
@@ -182,6 +208,7 @@ class _HomeScreenState extends State<HomeScreen> {
           fullName: widget.fullName,
           role: widget.role,
           onLogout: _logout,
+          onRoleChanged: _roleChanged,
         ),
       };
     }
@@ -194,6 +221,7 @@ class _HomeScreenState extends State<HomeScreen> {
         fullName: widget.fullName,
         role: widget.role,
         onLogout: _logout,
+        onRoleChanged: _roleChanged,
       ),
     };
     return KeyedSubtree(key: ValueKey('p$_index-$_epoch'), child: tab);
@@ -218,7 +246,10 @@ class _HomeScreenState extends State<HomeScreen> {
           label: 'Profile',
         ),
         if (_commute?['eligible'] == true)
-          const NavigationDestination(icon: Icon(Icons.calendar_month), label: 'Weekly'),
+          const NavigationDestination(
+            icon: Icon(Icons.calendar_month),
+            label: 'Weekly',
+          ),
       ];
     }
     return [
@@ -243,19 +274,34 @@ class _HomeScreenState extends State<HomeScreen> {
         label: 'Profile',
       ),
       if (_commute?['eligible'] == true)
-        const NavigationDestination(icon: Icon(Icons.calendar_month), label: 'Weekly'),
+        const NavigationDestination(
+          icon: Icon(Icons.calendar_month),
+          label: 'Weekly',
+        ),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
     if (_commute == null) {
-      return Scaffold(body: Center(child: _commuteError == null
-          ? const CircularProgressIndicator()
-          : TextButton(onPressed: _loadCommute, child: Text('$_commuteError Retry'))));
+      return Scaffold(
+        body: Center(
+          child: _commuteError == null
+              ? const CircularProgressIndicator()
+              : TextButton(
+                  onPressed: _loadCommute,
+                  child: Text('$_commuteError Retry'),
+                ),
+        ),
+      );
     }
     if (_commute!['eligible'] == true && _commute!['schedule'] == null) {
-      return CommuteEditor(data: _commute!, driver: _isDriver, onSave: _loadCommute, onLogout: _logout);
+      return CommuteEditor(
+        data: _commute!,
+        driver: _isDriver,
+        onSave: _loadCommute,
+        onLogout: _logout,
+      );
     }
     return PopScope(
       canPop: _index == 0,
@@ -273,4 +319,3 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
-
