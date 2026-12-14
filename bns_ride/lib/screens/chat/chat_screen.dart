@@ -30,11 +30,13 @@ bool _isRtl(String s) {
 class ChatScreen extends StatefulWidget {
   final int bookingId;
   final String partnerName;
+  final bool partnerIsPassenger;
 
   const ChatScreen({
     super.key,
     required this.bookingId,
     required this.partnerName,
+    required this.partnerIsPassenger,
   });
 
   @override
@@ -341,6 +343,7 @@ class _ChatScreenState extends State<ChatScreen> {
       context,
       bookingId: widget.bookingId,
       partnerName: widget.partnerName,
+      reportingPassenger: widget.partnerIsPassenger,
     );
     if (!mounted || !sent) return;
     ScaffoldMessenger.of(context).showSnackBar(

@@ -183,8 +183,11 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            ChatScreen(bookingId: b.id, partnerName: b.passengerName),
+        builder: (_) => ChatScreen(
+          bookingId: b.id,
+          partnerName: b.passengerName,
+          partnerIsPassenger: true,
+        ),
       ),
     );
   }
@@ -521,4 +524,3 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     );
   }
 }
-

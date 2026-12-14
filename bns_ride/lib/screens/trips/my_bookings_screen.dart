@@ -136,8 +136,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) =>
-                  ChatScreen(bookingId: b.id, partnerName: b.trip.driverName),
+              builder: (_) => ChatScreen(
+                bookingId: b.id,
+                partnerName: b.trip.driverName,
+                partnerIsPassenger: false,
+              ),
             ),
           ),
           child: const LinkRow(
@@ -297,4 +300,3 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> {
     );
   }
 }
-
