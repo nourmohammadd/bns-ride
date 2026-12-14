@@ -816,6 +816,8 @@
   const CATEGORY = {
     UNSAFE_DRIVING: 'Unsafe driving', HARASSMENT: 'Harassment or rude behaviour', NO_SHOW: 'No-show',
     WRONG_VEHICLE: 'Wrong vehicle or plate', FAKE_INFO: 'Fake or wrong information', OTHER: 'Other',
+    LATE: 'Late to pickup', CAR_DAMAGE: 'Car damaged or dirtied',
+    DISRUPTIVE: 'Disruptive or unsafe in the car', EXTRA_PASSENGER: 'Brought an extra person',
   };
   const incStatusChip = (st) => (st === 'OPEN' ? chip('Open', 'amber')
     : st === 'RESOLVED' ? chip('Resolved', 'green') : chip('Dismissed', 'gray'));

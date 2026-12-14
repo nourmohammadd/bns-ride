@@ -11,6 +11,7 @@ import com.bns.bnsride.repository.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -71,6 +72,7 @@ public class TripController {
     }
 
     @PostMapping
+    @Transactional
     public ResponseEntity<?> create(@RequestBody CreateTripRequest req, Authentication authentication) {
 
         Optional<User> found = userRepository.findByUniversityEmail(authentication.getName());
@@ -135,6 +137,14 @@ public class TripController {
         }
 
         String other = req.getOtherLocation().trim();
+
+        userRepository.findByIdForUpdate(driver.getId());
+        if (tripRepository.existsByDriverIdAndStatusInAndDepartureTimeBetween(
+                driver.getId(), List.of("OPEN", "FULL", "IN_PROGRESS"),
+                departure.minusMinutes(59), departure.plusMinutes(59))) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("error", "You already have a trip around this time"));
+        }
 
         Trip trip = new Trip();
         trip.setDriver(driver);

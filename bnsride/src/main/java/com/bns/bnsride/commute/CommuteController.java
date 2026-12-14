@@ -148,6 +148,11 @@ public class CommuteController {
         var match=suggest(u,read(rider),driver,req.date,req.inbound,trip)
              .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"This ride changed. Refresh your suggestions."));
         if(trip==null){
+            users.findByIdForUpdate(driver.student.getId());
+            require(!trips.existsByDriverIdAndStatusInAndDepartureTimeBetween(
+                    driver.student.getId(), List.of("OPEN","FULL","IN_PROGRESS"),
+                    match.plan.start().minusMinutes(59), match.plan.start().plusMinutes(59)),
+                "This driver already has a trip at this time");
             trip=new Trip(); trip.setCommuteKey(key); trip.setDriver(driver.student); trip.setUniversity(u.getUniversity());
             trip.setDirection(req.inbound?"TO_UNIVERSITY":"FROM_UNIVERSITY");
             trip.setCommutePlan(read(driver).routeKey());

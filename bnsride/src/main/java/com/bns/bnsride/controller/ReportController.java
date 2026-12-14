@@ -31,8 +31,11 @@ import java.util.Set;
 @RequestMapping("/api/reports")
 public class ReportController {
 
-    public static final Set<String> CATEGORIES = Set.of(
+    private static final Set<String> ABOUT_DRIVER = Set.of(
             "UNSAFE_DRIVING", "HARASSMENT", "NO_SHOW", "WRONG_VEHICLE", "FAKE_INFO", "OTHER");
+    private static final Set<String> ABOUT_PASSENGER = Set.of(
+            "NO_SHOW", "LATE", "HARASSMENT", "CAR_DAMAGE", "DISRUPTIVE",
+            "EXTRA_PASSENGER", "FAKE_INFO", "OTHER");
 
     private static final int MAX_PER_DAY = 5;
     private static final int MAX_DETAILS = 500;
@@ -66,9 +69,7 @@ public class ReportController {
             return error(HttpStatus.BAD_REQUEST, "Missing trip");
         }
         String category = req.category() == null ? "" : req.category().trim().toUpperCase(Locale.ROOT);
-        if (!CATEGORIES.contains(category)) {
-            return error(HttpStatus.BAD_REQUEST, "Choose what happened");
-        }
+        
         String details = req.details() == null ? "" : req.details().trim();
         if (details.length() > MAX_DETAILS) {
             return error(HttpStatus.BAD_REQUEST, "The description must be at most " + MAX_DETAILS + " characters");
@@ -88,6 +89,10 @@ public class ReportController {
             return error(HttpStatus.FORBIDDEN, "You can only report someone you shared a trip with");
         }
         User other = iAmDriver ? booking.getPassenger() : trip.getDriver();
+        Set<String> allowed = iAmDriver ? ABOUT_PASSENGER : ABOUT_DRIVER;
+        if (!allowed.contains(category)) {
+            return error(HttpStatus.BAD_REQUEST, "Choose what happened");
+        }
 
         if (reports.countByReporterIdAndCreatedAtAfter(me.getId(), LocalDateTime.now().minusDays(1)) >= MAX_PER_DAY) {
             return error(HttpStatus.TOO_MANY_REQUESTS, "You have sent too many reports today. Please try again tomorrow");

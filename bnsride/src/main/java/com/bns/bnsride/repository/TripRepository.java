@@ -30,4 +30,9 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Trip t where t.id = :id")
     Optional<Trip> findByIdForUpdate(@Param("id") Long id);
+
+    boolean existsByDriverIdAndStatus(Long driverId, String status);
+
+    boolean existsByDriverIdAndStatusInAndDepartureTimeBetween(
+            Long driverId, List<String> statuses, LocalDateTime from, LocalDateTime to);
 }

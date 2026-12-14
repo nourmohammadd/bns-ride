@@ -71,6 +71,11 @@ public class TripLifecycleController {
                     "You can start the trip " + START_EARLY_MINUTES + " minutes before departure");
         }
 
+        userRepository.findByIdForUpdate(me.get().getId());
+        if (tripRepository.existsByDriverIdAndStatus(me.get().getId(), "IN_PROGRESS")) {
+            return error(HttpStatus.CONFLICT, "Finish your current trip before starting another one");
+        }
+
         trip.setStatus("IN_PROGRESS");
         trip.setStartedAt(LocalDateTime.now());
         tripRepository.save(trip);
