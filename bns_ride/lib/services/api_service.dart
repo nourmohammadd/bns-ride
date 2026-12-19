@@ -146,6 +146,22 @@ class ApiService {
     return _post('/auth/resend', {'universityEmail': email});
   }
 
+  static Future<Map<String, dynamic>> forgotPassword(String email) {
+    return _post('/auth/forgot', {'universityEmail': email});
+  }
+
+  static Future<Map<String, dynamic>> resetPassword(
+    String email,
+    String code,
+    String newPassword,
+  ) {
+    return _post('/auth/reset', {
+      'universityEmail': email,
+      'code': code,
+      'newPassword': newPassword,
+    });
+  }
+
   // ---------- trips ----------
 
   static Future<Map<String, dynamic>> createTrip({
@@ -164,7 +180,8 @@ class ApiService {
     double? currentLatitude,
     double? currentLongitude,
     double? currentAccuracy,
-    int? leaveInMinutes, // instant rides: the server sets the departure time from its own clock
+    int?
+    leaveInMinutes, // instant rides: the server sets the departure time from its own clock
   }) {
     final body = <String, dynamic>{
       'universityId': universityId,
@@ -564,7 +581,9 @@ class ApiService {
           : '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
       'time': time,
     });
-    return RideSearchResult.fromJson(await _getMap('/rides/scheduled/search?$q'));
+    return RideSearchResult.fromJson(
+      await _getMap('/rides/scheduled/search?$q'),
+    );
   }
 
   /// Instant rides near the passenger right now.
@@ -611,7 +630,10 @@ class ApiService {
     double? heading,
     double? speed,
   }) {
-    final body = <String, dynamic>{'latitude': latitude, 'longitude': longitude};
+    final body = <String, dynamic>{
+      'latitude': latitude,
+      'longitude': longitude,
+    };
     if (accuracy != null) body['accuracy'] = accuracy;
     if (heading != null) body['heading'] = heading;
     if (speed != null) body['speed'] = speed;

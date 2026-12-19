@@ -9,6 +9,7 @@ import '../../services/api_service.dart';
 import '../home/home_screen.dart';
 import 'register_screen.dart';
 import 'verify_screen.dart';
+import 'forgot_password_screen.dart';
 import '../../services/session_service.dart';
 import '../../services/push_service.dart';
 
@@ -129,9 +130,12 @@ class _LoginScreenState extends State<LoginScreen> {
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Password reset is coming soon'),
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ForgotPasswordScreen(
+                      initialEmail: _emailController.text.trim(),
+                    ),
                   ),
                 );
               },
