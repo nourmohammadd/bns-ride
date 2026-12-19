@@ -9,6 +9,12 @@ import '../../models/university.dart';
 import '../../services/api_service.dart';
 import '../../services/session_service.dart';
 import '../auth/login_screen.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../core/widgets/location_pick_row.dart';
+import '../../core/widgets/match_chips.dart';
+import '../../models/maps_models.dart';
+import '../../services/location_service.dart';
+import '../maps/map_picker_screen.dart';
 
 class SearchTripsScreen extends StatefulWidget {
   const SearchTripsScreen({super.key});
@@ -26,6 +32,128 @@ class _SearchTripsScreenState extends State<SearchTripsScreen> {
   bool _loading = true;
   int? _bookingId;
   String? _error;
+
+  // ---------------- Google Maps (added) ----------------
+  MapPickerResult? _point; // pickup (to uni) or drop-off (from uni)
+  TimeOfDay? _preferredTime;
+  RideSearchResult? _smart;
+  bool _locating = false;
+
+  bool get _smartMode => _point != null && _direction != 'ALL';
+
+  /// The driver's car for this trip, when the ranked search returned it (added).
+  VehicleInfo? _vehicleFor(Trip t) {
+    for (final o in _smart?.suitable ?? const <RideOption>[]) {
+      if (o.trip.id == t.id) return o.driver?.vehicle;
+    }
+    return null;
+  }
+
+  MatchInfo? _matchFor(Trip t) {
+    for (final o in _smart?.suitable ?? const <RideOption>[]) {
+      if (o.trip.id == t.id) return o.match;
+    }
+    return null;
+  }
+
+  Future<void> _pickPoint() async {
+    final result = await Navigator.push<MapPickerResult>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MapPickerScreen(
+          title: _direction == 'FROM_UNIVERSITY' ? 'Your drop-off' : 'Your pickup',
+          initial: _point?.point,
+          initialLabel: _point?.label,
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() => _point = result);
+    _search();
+  }
+
+  Future<void> _useMyLocation() async {
+    setState(() => _locating = true);
+    final r = await LocationService.current();
+    if (!mounted) return;
+    setState(() => _locating = false);
+    final p = r.position;
+    if (p == null) {
+      if (r.problem != null) LocationService.showProblem(context, r.problem!);
+      return;
+    }
+    setState(
+      () => _point = MapPickerResult(LatLng(p.latitude, p.longitude), label: 'My current location'),
+    );
+    _search();
+  }
+
+  Future<void> _pickPreferredTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _preferredTime ?? const TimeOfDay(hour: 8, minute: 0),
+      helpText: 'Preferred pickup time',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _preferredTime = picked);
+    _search();
+  }
+
+  /// Pickup (to university) or drop-off (from university) sent with the seat request.
+  Map<String, dynamic>? _bookingLocationFor(Trip t) {
+    final p = _point;
+    if (p == null) return null;
+    DateTime? preferred;
+    final pt = _preferredTime;
+    if (pt != null) {
+      final d = t.departureTime;
+      preferred = DateTime(d.year, d.month, d.day, pt.hour, pt.minute);
+    }
+    return t.isToUniversity
+        ? ApiService.bookingLocation(
+            pickupLatitude: p.point.latitude,
+            pickupLongitude: p.point.longitude,
+            pickupLabel: p.label,
+            requestedPickupTime: preferred,
+          )
+        : ApiService.bookingLocation(
+            dropoffLatitude: p.point.latitude,
+            dropoffLongitude: p.point.longitude,
+            dropoffLabel: p.label,
+            requestedPickupTime: preferred,
+          );
+  }
+
+  List<Widget> _smartExtras() {
+    final smart = _smart;
+    if (smart == null) return const [];
+    return [
+      if (smart.note != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 8),
+          child: Text(smart.note!, style: AppText.caption),
+        ),
+      if (smart.notSuitable.isNotEmpty)
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: Text(
+            '${smart.notSuitable.length} trip${smart.notSuitable.length == 1 ? '' : 's'} not on your way',
+            style: AppText.caption,
+          ),
+          children: [
+            for (final o in smart.notSuitable)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(
+                  '${o.trip.driverName} · ${o.trip.fromLocation} → ${o.trip.toLocation} · ${formatTripTime(o.trip.departureTime)}',
+                ),
+                subtitle: Text((o.match?.reasons ?? const <String>[]).join('\n')),
+              ),
+          ],
+        ),
+    ];
+  }
 
   @override
   void initState() {
@@ -58,13 +186,35 @@ class _SearchTripsScreenState extends State<SearchTripsScreen> {
       _error = null;
     });
     try {
+      // Google Maps (added): with a point on the map, rank trips by road detour and pickup time
+      final point = _point;
+      if (_smartMode && point != null) {
+        final pt = _preferredTime;
+        final smart = await ApiService.scheduledRideSearch(
+          direction: _direction,
+          latitude: point.point.latitude,
+          longitude: point.point.longitude,
+          universityId: _universityId,
+          date: _date,
+          time: pt == null ? null : '${two(pt.hour)}:${two(pt.minute)}',
+        );
+        if (!mounted) return;
+        setState(() {
+          _smart = smart;
+          _trips = [...smart.suitable.map((o) => o.trip), ...smart.withoutLocation];
+        });
+        return;
+      }
       final trips = await ApiService.searchTrips(
         universityId: _universityId,
         direction: _direction == 'ALL' ? null : _direction,
         date: _date,
       );
       if (!mounted) return;
-      setState(() => _trips = trips);
+      setState(() {
+        _smart = null;
+        _trips = trips;
+      });
     } on ApiException catch (e) {
       if (e.statusCode == 401) {
         await _goToLogin();
@@ -87,7 +237,7 @@ class _SearchTripsScreenState extends State<SearchTripsScreen> {
   Future<void> _book(Trip t) async {
     setState(() => _bookingId = t.id);
     try {
-      await ApiService.bookTrip(t.id);
+      await ApiService.bookTrip(t.id, location: _bookingLocationFor(t));
       if (!mounted) return;
       _snack('Request sent to the driver');
       await _search();
@@ -203,6 +353,62 @@ class _SearchTripsScreenState extends State<SearchTripsScreen> {
                 ),
             ],
           ),
+          // ---------------- Google Maps (added) ----------------
+          const SizedBox(height: 16),
+          LocationPickRow(
+            label: _direction == 'FROM_UNIVERSITY'
+                ? 'Your drop-off (optional)'
+                : _direction == 'TO_UNIVERSITY'
+                ? 'Your pickup (optional)'
+                : 'Your location (optional)',
+            value: _point?.displayLabel,
+            placeholder: 'Choose on the map to rank trips by road detour',
+            onPick: _pickPoint,
+            onUseMyLocation: _useMyLocation,
+            onClear: () {
+              setState(() {
+                _point = null;
+                _smart = null;
+              });
+              _search();
+            },
+            busy: _locating,
+          ),
+          if (_point != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _pickPreferredTime,
+                    icon: const Icon(Icons.access_time_rounded, size: 18),
+                    label: Text(
+                      _preferredTime == null
+                          ? 'Any pickup time'
+                          : 'Around ${_preferredTime!.format(context)}',
+                    ),
+                  ),
+                ),
+                if (_preferredTime != null)
+                  IconButton(
+                    tooltip: 'Clear time',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () {
+                      setState(() => _preferredTime = null);
+                      _search();
+                    },
+                  ),
+              ],
+            ),
+            if (_direction == 'ALL')
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'Choose "To uni" or "From uni" to rank trips by your location.',
+                  style: AppText.caption,
+                ),
+              ),
+          ],
         ],
       ),
     );
@@ -216,6 +422,11 @@ class _SearchTripsScreenState extends State<SearchTripsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           TripCard(trip: t, showDriver: true),
+          // Google Maps (added): road detour / pickup time for this trip
+          if (_matchFor(t) != null) ...[
+            const SizedBox(height: 8),
+            MatchChips(match: _matchFor(t)!),
+          ],
           const SizedBox(height: 8),
           Row(
             children: [
@@ -227,7 +438,7 @@ class _SearchTripsScreenState extends State<SearchTripsScreen> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  t.driverName,
+                  _vehicleFor(t) == null ? t.driverName : '${t.driverName} · ${_vehicleFor(t)!.title}',
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.textMuted,
@@ -293,6 +504,7 @@ class _SearchTripsScreenState extends State<SearchTripsScreen> {
               )
             else
               ..._trips.map(_tripItem),
+            ..._smartExtras(), // added
           ],
         ),
       ),

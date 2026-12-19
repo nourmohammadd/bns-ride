@@ -35,4 +35,10 @@ public interface TripRepository extends JpaRepository<Trip, Long> {
 
     boolean existsByDriverIdAndStatusInAndDepartureTimeBetween(
             Long driverId, List<String> statuses, LocalDateTime from, LocalDateTime to);
+    // ---- added for Google Maps / instant rides ----
+
+    List<Trip> findByRideTypeAndStatusAndAvailableSeatsGreaterThanAndDepartureTimeAfterOrderByDepartureTimeAsc(
+            String rideType, String status, int seats, LocalDateTime after);
+
+    boolean existsByDriverIdAndRideTypeAndStatusIn(Long driverId, String rideType, List<String> statuses);
 }

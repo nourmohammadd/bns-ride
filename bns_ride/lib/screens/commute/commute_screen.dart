@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/primary_button.dart';
 import '../../services/api_service.dart';
+// added: real GPS (geolocator) and a map of the public meeting points
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../core/widgets/map_card.dart';
+import '../../services/location_service.dart';
 
 const days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 String clock(String value) => value.contains('T') ? value.split('T').last.substring(0,5) : value.substring(0,5);
@@ -33,14 +38,46 @@ class _CommuteEditorState extends State<CommuteEditor> {
       s[key]=List.of(s[key]??[]);
     }
   }
+  // added: where the user is (from GPS) and whether a lookup is running, for the map
+  LatLng? here;
+  bool locating=false;
+  // the stops are only a few km apart; a position farther than this from every stop is not
+  // a real Birzeit position (on the Android emulator it is usually California)
+  static const double maxStopDistanceKm=40;
+
+  /// A fresh GPS fix through geolocator (asks for permission, handles a disabled GPS). The
+  /// native last-known lookup that was used before is kept as a fallback on Android: it only
+  /// returns a position another app obtained in the last 5 minutes, which is why it often
+  /// answered "No recent location".
+  Future<(List<double>?, LocationProblem?)> position() async {
+    final r = await LocationService.current();
+    final p = r.position;
+    if (p != null) return (<double>[p.latitude, p.longitude], null);
+    if (r.problem == LocationProblem.unavailable && !kIsWeb && defaultTargetPlatform==TargetPlatform.android) {
+      try {
+        final point = await const MethodChannel('bns/meeting-point').invokeListMethod<double>('locate');
+        if (point != null && point.length == 2) return (point, null);
+      } catch (_) {}
+    }
+    return (null, r.problem);
+  }
+
   Future<void> nearest() async {
+    if (locating) return;
+    setState(()=>locating=true);
     try {
-      final point = await const MethodChannel('bns/meeting-point').invokeListMethod<double>('locate');
+      final (point, locationProblem) = await position();
       if (!mounted) return;
       if (point == null) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No recent location. Choose a meeting point below.')));
+        if (locationProblem != null && locationProblem != LocationProblem.unavailable) {
+          // GPS off or permission denied: say so, with a Settings button
+          LocationService.showProblem(context, locationProblem);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('No location yet. Choose a meeting point on the map or in the list below.')));
+        }
         return;
       }
+      setState(()=>here=LatLng(point[0], point[1]));
       final points = widget.data['points'];
       double distance(String name) {
         final lat = (points[name]['lat'] - point[0]) * 111.2;
@@ -48,10 +85,51 @@ class _CommuteEditorState extends State<CommuteEditor> {
         return lat*lat + lon*lon;
       }
       final stops = List<String>.from(widget.data['stops'])..sort((a,b)=>distance(a).compareTo(distance(b)));
+      final km = math.sqrt(distance(stops.first));
+      if (km > maxStopDistanceKm) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
+          'Your location is ${km.round()} km from the nearest Birzeit stop, so no stop was chosen. '
+          'Choose your meeting point on the map. (On an emulator, set the location in Extended controls → Location.)')));
+        return;
+      }
       setState(()=>s['stop']=stops.first);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
+        'Nearest public stop: ${stops.first} (${km < 1 ? '${(km*1000).round()} m' : '${km.toStringAsFixed(1)} km'} away)')));
     } catch (_) {
       if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Choose your meeting point below.')));
+    } finally {
+      if (mounted) setState(()=>locating=false);
     }
+  }
+
+  /// The public meeting points on a map; tap a marker to choose it (added).
+  Widget stopsMap() {
+    final points = widget.data['points'];
+    final markers = <Marker>{};
+    if (points is Map) {
+      for (final entry in points.entries) {
+        final name = entry.key.toString();
+        final p = entry.value;
+        if (p is! Map || p['lat'] == null || p['lon'] == null) continue;
+        final at = LatLng((p['lat'] as num).toDouble(), (p['lon'] as num).toDouble());
+        final campus = !(widget.data['stops'] as List).contains(name);
+        final selected = name == s['stop'];
+        markers.add(Marker(
+          markerId: MarkerId('stop-$name'),
+          position: at,
+          infoWindow: InfoWindow(title: name, snippet: campus ? 'Campus' : (selected ? 'Your meeting point' : 'Tap to choose')),
+          icon: BitmapDescriptor.defaultMarkerWithHue(campus
+              ? BitmapDescriptor.hueRed
+              : (selected ? BitmapDescriptor.hueGreen : BitmapDescriptor.hueAzure)),
+          onTap: campus ? null : ()=>setState(()=>s['stop']=name),
+        ));
+      }
+    }
+    final me = here;
+    if (me != null) {
+      markers.add(mapMarker('me', me, 'You are here', BitmapDescriptor.hueViolet));
+    }
+    return MapCard(markers: markers, height: 230, showMyLocation: me != null);
   }
   Future<void> addLecture() async {
     int? day=await showDialog<int>(context:context,builder:(ctx)=>SimpleDialog(
@@ -97,8 +175,12 @@ class _CommuteEditorState extends State<CommuteEditor> {
       ])),const SizedBox(height:12),
       AppCard(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         const Text('Preferred public meeting point'),
-        if(!kIsWeb && defaultTargetPlatform==TargetPlatform.android)
-          TextButton.icon(onPressed:nearest,icon:const Icon(Icons.my_location),label:const Text('Use nearby public stop')),
+        const SizedBox(height:8),
+        if(!kIsWeb) stopsMap(),
+        if(!kIsWeb)
+          TextButton.icon(onPressed:locating?null:nearest,
+            icon:locating?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.my_location),
+            label:Text(locating?'Finding your location…':'Use nearby public stop')),
         DropdownButton<String>(isExpanded:true,value:s['stop'],items:[for(final stop in widget.data['stops'])
           DropdownMenuItem<String>(value:stop,child:Text(stop))],onChanged:(v)=>setState(()=>s['stop']=v)),
         number('early','Arrive before class (min)',180),number('late','Leave after class (min)',180),

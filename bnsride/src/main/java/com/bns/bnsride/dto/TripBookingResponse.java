@@ -10,6 +10,14 @@ public record TripBookingResponse(
         Double passengerRating,
         int passengerRatingCount,
         int passengerNoShows,
-        String meeting
+        String meeting,
+        // added for Google Maps (where the driver should pick up / drop off this passenger)
+        Double pickupLatitude,
+        Double pickupLongitude,
+        String pickupLabel,
+        Double dropoffLatitude,
+        Double dropoffLongitude,
+        String dropoffLabel,
+        String requestedPickupTime
 ) {
 }

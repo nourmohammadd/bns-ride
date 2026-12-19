@@ -4,6 +4,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../utils/format.dart';
+import '../utils/geo.dart';
 import 'app_card.dart';
 import 'status_chip.dart';
 import 'rating_badge.dart';
@@ -90,6 +91,15 @@ class TripCard extends StatelessWidget {
                   kind: ChipKind.pink,
                   icon: Icons.female_rounded,
                 ),
+              // Google Maps (added)
+              if (trip.isInstant) ...[
+                const SizedBox(width: 6),
+                const StatusChip(
+                  label: 'Instant',
+                  kind: ChipKind.gold,
+                  icon: Icons.bolt_rounded,
+                ),
+              ],
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -121,6 +131,12 @@ class TripCard extends StatelessWidget {
                 StatusChip(
                   label: trip.universityName!,
                   icon: Icons.school_outlined,
+                ),
+              // Google Maps (added): planned road distance and time
+              if (trip.routeDistanceMeters != null && trip.routeDurationSeconds != null)
+                StatusChip(
+                  label: '${formatDistance(trip.routeDistanceMeters)} · ${formatDuration(trip.routeDurationSeconds)}',
+                  icon: Icons.route_outlined,
                 ),
             ],
           ),

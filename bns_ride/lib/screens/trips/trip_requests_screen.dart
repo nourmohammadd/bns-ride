@@ -10,6 +10,9 @@ import '../../services/session_service.dart';
 import '../auth/login_screen.dart';
 import '../rating/rate_trip_screen.dart';
 import '../chat/chat_screen.dart';
+import '../maps/trip_map_panel.dart';
+import '../../services/location_service.dart';
+import '../../services/location_share_service.dart';
 
 class TripRequestsScreen extends StatefulWidget {
   final Trip trip;
@@ -44,6 +47,24 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
   void initState() {
     super.initState();
     _load();
+    // Google Maps (added): resume live location sharing for a trip that is already moving
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _trip.isTrackable && !LocationShareService.instance.active) {
+        _startSharing();
+      }
+    });
+  }
+
+  // Google Maps (added)
+  Future<void> _startSharing() async {
+    final problem = await LocationShareService.instance.start(_trip.id);
+    if (problem != null && mounted) LocationService.showProblem(context, problem);
+  }
+
+  Future<void> _stopSharingIfThisTrip() async {
+    if (LocationShareService.instance.isSharing(_trip.id)) {
+      await LocationShareService.instance.stop();
+    }
   }
 
   Future<void> _goToLogin() async {
@@ -154,6 +175,8 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     await _run(() async {
       final t = await ApiService.startTrip(_trip.id);
       if (mounted) setState(() => _trip = t);
+      // Google Maps (added): passengers can follow the trip from now on
+      if (t.isTrackable) await _startSharing();
     });
     if (mounted) setState(() => _acting = false);
   }
@@ -169,6 +192,7 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     await _run(() async {
       final t = await ApiService.completeTrip(_trip.id);
       if (mounted) setState(() => _trip = t);
+      await _stopSharingIfThisTrip(); // added: tracking ends with the trip
     });
     if (mounted) setState(() => _acting = false);
   }
@@ -216,6 +240,7 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     setState(() => _acting = true);
     try {
       await ApiService.cancelTrip(_trip.id);
+      await _stopSharingIfThisTrip(); // added: tracking ends with the trip
       if (!mounted) return;
       _snack('Trip cancelled');
       Navigator.pop(context, true);
@@ -494,6 +519,9 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
           children: [
             TripCard(trip: _trip),
             const SizedBox(height: 16),
+            // Google Maps (added): route, pickups, pickup order, live sharing, smart matching
+            TripMapPanel(trip: _trip, requests: _items, onChanged: _load),
+            const SizedBox(height: 16),
             if (_banner != null) MessageBanner(message: _banner!),
             if (_error != null) MessageBanner(message: _error!),
             if (_loading && _items.isEmpty)
@@ -524,3 +552,4 @@ class _TripRequestsScreenState extends State<TripRequestsScreen> {
     );
   }
 }
+

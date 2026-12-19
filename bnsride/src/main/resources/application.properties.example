@@ -36,3 +36,68 @@ app.verification.max-brightness=235
 app.verification.analyzer-url=http://127.0.0.1:8090
 app.verification.analyzer-required=false
 app.verification.analyzer-timeout-seconds=45
+# ---------------------------------------------------------------------------
+# Google Maps Routes API + ride matching + live tracking   (added)
+# ---------------------------------------------------------------------------
+# The SERVER key. Never put a real key in this file or in git: export it instead, e.g.
+#   Windows (PowerShell):  $env:GOOGLE_ROUTES_API_KEY = "your-key"
+#   macOS / Linux:         export GOOGLE_ROUTES_API_KEY="your-key"
+# Restrict it in Google Cloud: API restriction = "Routes API" only, application restriction = your server's IP.
+# Without a key the app still works, but distances/ETAs are straight-line ESTIMATES and are labelled as such.
+app.maps.routes-api-key=${GOOGLE_ROUTES_API_KEY:}
+app.maps.routes-base-url=https://routes.googleapis.com
+app.maps.timeout-seconds=10
+# TRAFFIC_UNAWARE | TRAFFIC_AWARE | TRAFFIC_AWARE_OPTIMAL (the last one is billed higher and limited to 100 matrix elements)
+app.maps.routing-preference=TRAFFIC_AWARE
+# Optional: a cheaper preference only for Route Matrix calls (empty = same as routing-preference)
+app.maps.matrix-routing-preference=
+# How long Google results are reused (Route Matrix is billed per element)
+app.maps.cache-seconds=120
+# After a Google error, use estimates for this long before trying Google again
+app.maps.failure-cooldown-seconds=60
+# Offline estimate used only when Google is unavailable
+app.maps.fallback-road-factor=1.35
+app.maps.fallback-speed-kmh=25
+# Per-user limits on endpoints that call Google
+app.maps.route-requests-per-minute=30
+app.maps.search-requests-per-minute=20
+
+# Matching thresholds (all optional, these are the defaults)
+app.match.max-candidates=12
+app.match.max-route-offset-meters=2000
+app.match.max-detour-seconds=600
+app.match.max-total-detour-seconds=1200
+app.match.max-detour-meters=8000
+app.match.pickup-tolerance-seconds=900
+app.match.max-farther-than-origin-seconds=120
+app.match.min-score=0.15
+# Score weights (only their ratios matter; they are divided by their sum)
+app.match.weight.detour-time=0.35
+app.match.weight.route-offset=0.20
+app.match.weight.pickup-time=0.20
+app.match.weight.detour-distance=0.15
+app.match.weight.destination=0.10
+app.match.weight.seats=0.05
+# Greedy pickup order: 0 = nearest next stop, 1 = least detour
+app.match.greedy-detour-weight=0.5
+app.match.use-two-opt=true
+# Time spent at each pickup/drop-off, and the distance under which a point counts as the trip's start/end
+app.match.dwell-seconds=60
+app.match.same-place-meters=300
+app.match.max-stops=20
+
+# Instant rides
+app.instant.max-lead-minutes=30
+app.instant.search-radius-meters=15000
+
+# Live tracking (all optional, these are the defaults)
+app.tracking.driver-update-interval-seconds=5
+app.tracking.min-update-gap-seconds=2
+app.tracking.stale-after-seconds=30
+app.tracking.max-accuracy-meters=150
+app.tracking.eta-refresh-seconds=30
+app.tracking.eta-refresh-distance-meters=200
+app.tracking.reorder-min-gain-seconds=60
+app.tracking.location-max-age-minutes=10
+app.tracking.passenger-poll-seconds=4
+app.tracking.cleanup-interval-ms=30000

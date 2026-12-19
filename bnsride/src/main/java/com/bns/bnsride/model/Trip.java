@@ -93,4 +93,58 @@ public class Trip {
 
     public LocalDateTime getCompletedAt() { return completedAt; }
     public void setCompletedAt(LocalDateTime completedAt) { this.completedAt = completedAt; }
+
+    // ---------------- Google Maps / ride matching (added) ----------------
+    // Every column below is nullable, so trips created before the Maps integration keep working.
+
+    // null or "SCHEDULED" = the original scheduled ride, "INSTANT" = the driver leaves now
+    @Column(length = 20)
+    private String rideType;
+
+    private Double originLatitude;
+    private Double originLongitude;
+    private Double destinationLatitude;
+    private Double destinationLongitude;
+
+    // planned road route from origin to destination (Google encoded polyline)
+    @Column(columnDefinition = "TEXT")
+    private String routePolyline;
+    private Integer routeDistanceMeters;
+    private Integer routeDurationSeconds;
+
+    public static final String RIDE_SCHEDULED = "SCHEDULED";
+    public static final String RIDE_INSTANT = "INSTANT";
+
+    public boolean isInstant() { return RIDE_INSTANT.equals(rideType); }
+
+    public String rideTypeOrDefault() { return isInstant() ? RIDE_INSTANT : RIDE_SCHEDULED; }
+
+    public boolean hasRouteCoordinates() {
+        return originLatitude != null && originLongitude != null
+                && destinationLatitude != null && destinationLongitude != null;
+    }
+
+    public String getRideType() { return rideType; }
+    public void setRideType(String rideType) { this.rideType = rideType; }
+
+    public Double getOriginLatitude() { return originLatitude; }
+    public void setOriginLatitude(Double originLatitude) { this.originLatitude = originLatitude; }
+
+    public Double getOriginLongitude() { return originLongitude; }
+    public void setOriginLongitude(Double originLongitude) { this.originLongitude = originLongitude; }
+
+    public Double getDestinationLatitude() { return destinationLatitude; }
+    public void setDestinationLatitude(Double destinationLatitude) { this.destinationLatitude = destinationLatitude; }
+
+    public Double getDestinationLongitude() { return destinationLongitude; }
+    public void setDestinationLongitude(Double destinationLongitude) { this.destinationLongitude = destinationLongitude; }
+
+    public String getRoutePolyline() { return routePolyline; }
+    public void setRoutePolyline(String routePolyline) { this.routePolyline = routePolyline; }
+
+    public Integer getRouteDistanceMeters() { return routeDistanceMeters; }
+    public void setRouteDistanceMeters(Integer routeDistanceMeters) { this.routeDistanceMeters = routeDistanceMeters; }
+
+    public Integer getRouteDurationSeconds() { return routeDurationSeconds; }
+    public void setRouteDurationSeconds(Integer routeDurationSeconds) { this.routeDurationSeconds = routeDurationSeconds; }
 }
