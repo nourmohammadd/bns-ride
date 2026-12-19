@@ -10,6 +10,7 @@ import '../models/app_notification.dart';
 import '../models/rating_target.dart';
 import '../models/chat.dart';
 import '../models/driver_verification.dart';
+import '../models/maps_models.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -145,6 +146,22 @@ class ApiService {
     return _post('/auth/resend', {'universityEmail': email});
   }
 
+  static Future<Map<String, dynamic>> forgotPassword(String email) {
+    return _post('/auth/forgot', {'universityEmail': email});
+  }
+
+  static Future<Map<String, dynamic>> resetPassword(
+    String email,
+    String code,
+    String newPassword,
+  ) {
+    return _post('/auth/reset', {
+      'universityEmail': email,
+      'code': code,
+      'newPassword': newPassword,
+    });
+  }
+
   // ---------- trips ----------
 
   static Future<Map<String, dynamic>> createTrip({
@@ -154,15 +171,40 @@ class ApiService {
     required String departureTime,
     required int seats,
     required bool femaleOnly,
+    // Google Maps (added, all optional)
+    String? rideType,
+    double? originLatitude,
+    double? originLongitude,
+    double? destinationLatitude,
+    double? destinationLongitude,
+    double? currentLatitude,
+    double? currentLongitude,
+    double? currentAccuracy,
+    int?
+    leaveInMinutes, // instant rides: the server sets the departure time from its own clock
   }) {
-    return _post('/trips', {
+    final body = <String, dynamic>{
       'universityId': universityId,
       'direction': direction,
       'otherLocation': otherLocation,
       'departureTime': departureTime,
       'seats': seats,
       'femaleOnly': femaleOnly,
-    }, auth: true);
+    };
+    void put(String key, Object? value) {
+      if (value != null) body[key] = value;
+    }
+
+    put('rideType', rideType);
+    put('originLatitude', originLatitude);
+    put('originLongitude', originLongitude);
+    put('destinationLatitude', destinationLatitude);
+    put('destinationLongitude', destinationLongitude);
+    put('currentLatitude', currentLatitude);
+    put('currentLongitude', currentLongitude);
+    put('currentAccuracy', currentAccuracy);
+    put('leaveInMinutes', leaveInMinutes);
+    return _post('/trips', body, auth: true);
   }
 
   static Future<List<Trip>> myTrips() async {
@@ -199,8 +241,12 @@ class ApiService {
     return list.map((e) => Trip.fromJson(e as Map<String, dynamic>)).toList();
   }
 
-  static Future<Map<String, dynamic>> bookTrip(int tripId) {
-    return _post('/trips/$tripId/book', {}, auth: true);
+  /// [location] (added, optional): pickup/drop-off chosen on the map, see [bookingLocation].
+  static Future<Map<String, dynamic>> bookTrip(
+    int tripId, {
+    Map<String, dynamic>? location,
+  }) {
+    return _post('/trips/$tripId/book', location ?? {}, auth: true);
   }
 
   static Future<List<Booking>> myBookings() async {
@@ -449,4 +495,155 @@ class ApiService {
       _handle(response) as Map<String, dynamic>,
     );
   }
+
+  // ---------- Google Maps (added) ----------
+
+  static Future<Map<String, dynamic>> _getMap(String path) async {
+    final response = await http
+        .get(Uri.parse('$baseUrl$path'), headers: _headers(auth: true))
+        .timeout(const Duration(seconds: 20));
+    final data = _handle(response);
+    return data is Map<String, dynamic> ? data : {};
+  }
+
+  static String _query(Map<String, Object?> params) {
+    final clean = <String, String>{};
+    params.forEach((k, v) {
+      if (v != null) clean[k] = '$v';
+    });
+    return Uri(queryParameters: clean).query;
+  }
+
+  /// Body for a seat request with a map location (all parts optional).
+  static Map<String, dynamic> bookingLocation({
+    double? pickupLatitude,
+    double? pickupLongitude,
+    String? pickupLabel,
+    double? dropoffLatitude,
+    double? dropoffLongitude,
+    String? dropoffLabel,
+    DateTime? requestedPickupTime,
+  }) {
+    final body = <String, dynamic>{};
+    void put(String key, Object? value) {
+      if (value != null) body[key] = value;
+    }
+
+    put('pickupLatitude', pickupLatitude);
+    put('pickupLongitude', pickupLongitude);
+    put('pickupLabel', pickupLabel);
+    put('dropoffLatitude', dropoffLatitude);
+    put('dropoffLongitude', dropoffLongitude);
+    put('dropoffLabel', dropoffLabel);
+    if (requestedPickupTime != null) {
+      final t = requestedPickupTime;
+      put(
+        'requestedPickupTime',
+        '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}'
+            'T${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}',
+      );
+    }
+    return body;
+  }
+
+  /// Road route between two points, computed by the backend with the Google Routes API.
+  static Future<RouteInfo> route({
+    required double originLatitude,
+    required double originLongitude,
+    required double destinationLatitude,
+    required double destinationLongitude,
+  }) async {
+    final data = await _post('/maps/route', {
+      'originLatitude': originLatitude,
+      'originLongitude': originLongitude,
+      'destinationLatitude': destinationLatitude,
+      'destinationLongitude': destinationLongitude,
+    }, auth: true);
+    return RouteInfo.fromJson(data);
+  }
+
+  /// Scheduled rides ranked for a point (pickup for TO_UNIVERSITY, drop-off for FROM_UNIVERSITY).
+  static Future<RideSearchResult> scheduledRideSearch({
+    required String direction,
+    required double latitude,
+    required double longitude,
+    int? universityId,
+    DateTime? date,
+    String? time,
+  }) async {
+    final q = _query({
+      'direction': direction,
+      'lat': latitude,
+      'lng': longitude,
+      'universityId': universityId,
+      'date': date == null
+          ? null
+          : '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+      'time': time,
+    });
+    return RideSearchResult.fromJson(
+      await _getMap('/rides/scheduled/search?$q'),
+    );
+  }
+
+  /// Instant rides near the passenger right now.
+  static Future<RideSearchResult> instantRideSearch({
+    required String direction,
+    required double latitude,
+    required double longitude,
+    double? destinationLatitude,
+    double? destinationLongitude,
+    int? universityId,
+  }) async {
+    final q = _query({
+      'direction': direction,
+      'lat': latitude,
+      'lng': longitude,
+      'destLat': destinationLatitude,
+      'destLng': destinationLongitude,
+      'universityId': universityId,
+    });
+    return RideSearchResult.fromJson(await _getMap('/rides/instant/search?$q'));
+  }
+
+  static Future<Map<String, dynamic>> requestInstantRide(
+    int tripId,
+    Map<String, dynamic> location,
+  ) {
+    return _post('/rides/instant/$tripId/request', location, auth: true);
+  }
+
+  /// Greedy Ride Matching suggestions for the driver's trip.
+  static Future<MatchingInfo> tripMatching(int tripId) async =>
+      MatchingInfo.fromJson(await _getMap('/trips/$tripId/matching'));
+
+  /// Optimized pickup order and road route of the trip's accepted passengers.
+  static Future<TripRouteInfo> tripRoute(int tripId) async =>
+      TripRouteInfo.fromJson(await _getMap('/trips/$tripId/route'));
+
+  /// The driver's live GPS position.
+  static Future<Map<String, dynamic>> sendLocation(
+    int tripId, {
+    required double latitude,
+    required double longitude,
+    double? accuracy,
+    double? heading,
+    double? speed,
+  }) {
+    final body = <String, dynamic>{
+      'latitude': latitude,
+      'longitude': longitude,
+    };
+    if (accuracy != null) body['accuracy'] = accuracy;
+    if (heading != null) body['heading'] = heading;
+    if (speed != null) body['speed'] = speed;
+    return _post('/trips/$tripId/location', body, auth: true);
+  }
+
+  static Future<Map<String, dynamic>> stopLocation(int tripId) =>
+      _post('/trips/$tripId/location/stop', {}, auth: true);
+
+  /// Live tracking view (driver position, route, ETAs) for an authorized user.
+  static Future<TrackingInfo> tracking(int tripId) async =>
+      TrackingInfo.fromJson(await _getMap('/trips/$tripId/tracking'));
 }

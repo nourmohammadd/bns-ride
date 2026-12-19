@@ -41,4 +41,22 @@ public class EmailService {
             log.error("Failed to send verification email to {}: {}", to, e.getMessage());
         }
     }
+
+        public void sendResetCode(String to, String code) {
+        if (devLogOtp) {
+            log.info("DEV ONLY - password reset code for {}: {}", to, code);
+        }
+        try {
+            SimpleMailMessage message = new SimpleMailMessage();
+            message.setFrom(from);
+            message.setTo(to);
+            message.setSubject("BNS Ride - password reset code");
+            message.setText("Your BNS Ride password reset code is: " + code
+                    + "\n\nIt expires in 10 minutes."
+                    + "\nIf you did not ask to reset your password, ignore this email.");
+            mailSender.send(message);
+        } catch (Exception e) {
+            log.error("Failed to send reset email to {}: {}", to, e.getMessage());
+        }
+    }
 }

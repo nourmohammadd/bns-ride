@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.bns.bnsride.dto.ResetPasswordRequest;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
@@ -204,6 +205,90 @@ public class AuthController {
 
         issueCode(user);
         return ResponseEntity.ok(Map.of("message", genericReply));
+    }
+
+        private void issueResetCode(User user) {
+        String code = String.format("%06d", secureRandom.nextInt(1_000_000));
+        user.setVerificationCodeHash(passwordEncoder.encode(code));
+        user.setVerificationExpiresAt(LocalDateTime.now().plusMinutes(CODE_VALID_MINUTES));
+        user.setVerificationAttempts(0);
+        userRepository.save(user);
+        emailService.sendResetCode(user.getUniversityEmail(), code);
+    }
+
+    @PostMapping("/forgot")
+    public ResponseEntity<Map<String, Object>> forgot(@RequestBody EmailRequest req) {
+
+        if (req.getUniversityEmail() == null || req.getUniversityEmail().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Email is required"));
+        }
+
+        String email = req.getUniversityEmail().trim().toLowerCase();
+        String genericReply = "If the account exists, a reset code was sent to its email";
+
+        Optional<User> found = userRepository.findByUniversityEmail(email);
+        if (found.isEmpty() || !found.get().isVerified()) {
+            return ResponseEntity.ok(Map.of("message", genericReply));
+        }
+
+        User user = found.get();
+
+        if (user.getVerificationExpiresAt() != null) {
+            LocalDateTime sentAt = user.getVerificationExpiresAt().minusMinutes(CODE_VALID_MINUTES);
+            if (LocalDateTime.now().isBefore(sentAt.plusSeconds(RESEND_COOLDOWN_SECONDS))) {
+                return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                        .body(Map.of("error", "Please wait a minute before requesting another code"));
+            }
+        }
+
+        issueResetCode(user);
+        return ResponseEntity.ok(Map.of("message", genericReply));
+    }
+
+    @PostMapping("/reset")
+    public ResponseEntity<Map<String, Object>> reset(@RequestBody ResetPasswordRequest req) {
+
+        if (req.getUniversityEmail() == null || req.getCode() == null
+                || req.getNewPassword() == null || req.getNewPassword().length() < 6) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Email, code and a new password of at least 6 characters are required"));
+        }
+
+        String email = req.getUniversityEmail().trim().toLowerCase();
+        Optional<User> found = userRepository.findByUniversityEmail(email);
+
+        if (found.isEmpty() || !found.get().isVerified()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Invalid code"));
+        }
+
+        User user = found.get();
+
+        if (user.getVerificationCodeHash() == null
+                || user.getVerificationExpiresAt() == null
+                || LocalDateTime.now().isAfter(user.getVerificationExpiresAt())) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", "Code expired, request a new one"));
+        }
+
+        if (user.getVerificationAttempts() >= MAX_ATTEMPTS) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of("error", "Too many attempts, request a new code"));
+        }
+
+        user.setVerificationAttempts(user.getVerificationAttempts() + 1);
+
+        if (!passwordEncoder.matches(req.getCode().trim(), user.getVerificationCodeHash())) {
+            userRepository.save(user);
+            return ResponseEntity.badRequest().body(Map.of("error", "Invalid code"));
+        }
+
+        user.setPassword(passwordEncoder.encode(req.getNewPassword()));
+        user.setVerificationCodeHash(null);
+        user.setVerificationExpiresAt(null);
+        user.setVerificationAttempts(0);
+        userRepository.save(user);
+
+        return ResponseEntity.ok(Map.of("message", "Password changed. You can now log in"));
     }
 
     @PostMapping("/login")

@@ -7,7 +7,7 @@ import '../auth/login_screen.dart';
 import '../profile/profile_screen.dart';
 import '../trips/create_trip_screen.dart';
 import '../trips/my_bookings_screen.dart';
-import '../trips/search_trips_screen.dart';
+import '../trips/booking_mode_screen.dart';
 import '../trips/trip_requests_screen.dart';
 import 'driver_home_tab.dart';
 import 'driver_trips_tab.dart';
@@ -15,6 +15,7 @@ import 'passenger_home_tab.dart';
 import '../../services/push_service.dart';
 import '../../models/driver_verification.dart';
 import '../verification/verification_screen.dart';
+import '../maps/instant_ride_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final String fullName;
@@ -30,8 +31,10 @@ class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
   int _epoch = 0;
 
-  Map<String, dynamic>? _commute;
+  Map<String,dynamic>? _commute;
   String? _commuteError;
+  // added: the start screen offers Instant or Pre-booking instead of forcing the weekly timetable
+  bool _timetableSkipped = false;
 
   Future<void> _loadCommute() async {
     try {
@@ -132,7 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) _loadVerification();
   }
 
-  Future<void> _openCreateTrip() async {
+  Future<void> _openCreateTrip({String? rideType}) async {
     final v = _verification;
     if (v != null && !v.canDrive) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -143,9 +146,12 @@ class _HomeScreenState extends State<HomeScreen> {
       await _openVerification();
       return;
     }
+    // added: choose Instant (leave now) or Scheduled (pre-booking) first
+    final type = rideType ?? await chooseTripType(context);
+    if (type == null || !mounted) return;
     final created = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => const CreateTripScreen()),
+      MaterialPageRoute(builder: (_) => CreateTripScreen(initialRideType: type)),
     );
     if (created == true && mounted) {
       ScaffoldMessenger.of(
@@ -153,6 +159,35 @@ class _HomeScreenState extends State<HomeScreen> {
       ).showSnackBar(const SnackBar(content: Text('Trip published')));
     }
     if (mounted) _loadTrips();
+  }
+
+  // ---------------- booking mode at start (added) ----------------
+
+  Future<void> _openTimetableSetup() async {
+    final data = _commute;
+    if (data == null) return;
+    // the existing weekly timetable editor; it closes itself after saving and _loadCommute
+    // then brings the normal home screen
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CommuteEditor(data: data, driver: _isDriver, onSave: _loadCommute),
+      ),
+    );
+  }
+
+  Future<void> _startInstant() async {
+    setState(() => _timetableSkipped = true);
+    if (_isDriver) {
+      await _loadVerification();
+      if (mounted) await _openCreateTrip(rideType: 'INSTANT');
+      return;
+    }
+    final requested = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const InstantRideScreen()),
+    );
+    if (requested == true && mounted) _select(2);
   }
 
   Future<void> _openTrip(Trip t) async {
@@ -215,7 +250,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final tab = switch (_index) {
       0 => PassengerHomeTab(fullName: widget.fullName, onGoTo: _select),
-      1 => const SearchTripsScreen(),
+      1 => BookingModeScreen(onRequested: () => _select(2)), // Instant or Pre-booking
       2 => const MyBookingsScreen(),
       _ => ProfileScreen(
         fullName: widget.fullName,
@@ -284,22 +319,16 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     if (_commute == null) {
-      return Scaffold(
-        body: Center(
-          child: _commuteError == null
-              ? const CircularProgressIndicator()
-              : TextButton(
-                  onPressed: _loadCommute,
-                  child: Text('$_commuteError Retry'),
-                ),
-        ),
-      );
+      return Scaffold(body: Center(child: _commuteError == null
+          ? const CircularProgressIndicator()
+          : TextButton(onPressed: _loadCommute, child: Text('$_commuteError Retry'))));
     }
-    if (_commute!['eligible'] == true && _commute!['schedule'] == null) {
-      return CommuteEditor(
-        data: _commute!,
+    if (_commute!['eligible'] == true && _commute!['schedule'] == null && !_timetableSkipped) {
+      return RideModeStartScreen(
         driver: _isDriver,
-        onSave: _loadCommute,
+        onInstant: _startInstant,
+        onScheduled: _openTimetableSetup,
+        onSkip: () => setState(() => _timetableSkipped = true),
         onLogout: _logout,
       );
     }
@@ -319,3 +348,4 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
+

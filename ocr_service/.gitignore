@@ -1,4 +1,8 @@
 .venv/
+<<<<<<< HEAD
 __pycache__/
 *.pyc
 templates/
+=======
+__pycache__/
+>>>>>>> origin/bayan/local-android-fixes

@@ -1,1 +1,4 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
 #include "Generated.xcconfig"
+// Google Maps key (added, git-ignored, see Secrets.xcconfig.example)
+#include? "Secrets.xcconfig"

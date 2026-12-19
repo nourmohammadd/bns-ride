@@ -13,6 +13,9 @@ import '../../models/booking.dart';
 import '../../services/api_service.dart';
 import '../../services/session_service.dart';
 import '../auth/login_screen.dart';
+import '../../core/widgets/link_row.dart';
+import '../maps/instant_ride_screen.dart';
+import '../maps/live_tracking_screen.dart';
 
 class PassengerHomeTab extends StatefulWidget {
   final String fullName;
@@ -73,6 +76,20 @@ class _PassengerHomeTabState extends State<PassengerHomeTab> {
     }
   }
 
+  // Google Maps (added): Instant Ride
+  Future<void> _openInstantRide() async {
+    final requested = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const InstantRideScreen()),
+    );
+    if (!mounted) return;
+    if (requested == true) {
+      widget.onGoTo(2);
+    } else {
+      _load();
+    }
+  }
+
   Widget _quickAction(IconData icon, String label, VoidCallback onTap) {
     return Expanded(
       child: AppCard(
@@ -126,6 +143,8 @@ class _PassengerHomeTabState extends State<PassengerHomeTab> {
                   () => widget.onGoTo(1),
                 ),
                 const SizedBox(width: AppSpacing.md),
+                _quickAction(Icons.bolt_rounded, 'Ride now', _openInstantRide),
+                const SizedBox(width: AppSpacing.md),
                 _quickAction(
                   Icons.commute_outlined,
                   'My rides',
@@ -171,6 +190,24 @@ class _PassengerHomeTabState extends State<PassengerHomeTab> {
                 trip: next.trip,
                 showDriver: true,
                 onTap: () => widget.onGoTo(2),
+                // Google Maps (added)
+                footer: next.trip.isTrackable
+                    ? InkWell(
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => LiveTrackingScreen(
+                              tripId: next.trip.id,
+                              title: '${next.trip.fromLocation} to ${next.trip.toLocation}',
+                            ),
+                          ),
+                        ),
+                        child: const LinkRow(
+                          icon: Icons.my_location_rounded,
+                          label: 'Track driver live',
+                        ),
+                      )
+                    : null,
               )
             else if (_error == null)
               AppCard(

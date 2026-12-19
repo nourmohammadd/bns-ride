@@ -14,6 +14,11 @@ class Trip {
   final int? driverId;
   final double? driverRating;
   final int driverRatingCount;
+  // Google Maps (added). Older trips: SCHEDULED, no coordinates.
+  final String rideType;
+  final bool hasCoordinates;
+  final int? routeDistanceMeters;
+  final int? routeDurationSeconds;
 
   const Trip({
     required this.id,
@@ -31,9 +36,20 @@ class Trip {
     this.driverId,
     this.driverRating,
     this.driverRatingCount = 0,
+    this.rideType = 'SCHEDULED',
+    this.hasCoordinates = false,
+    this.routeDistanceMeters,
+    this.routeDurationSeconds,
   });
 
   bool get isToUniversity => direction == 'TO_UNIVERSITY';
+
+  bool get isInstant => rideType == 'INSTANT';
+
+  /// Live location is shared while the trip is in progress, or while an instant ride is open.
+  bool get isTrackable =>
+      status == 'IN_PROGRESS' ||
+      (isInstant && (status == 'OPEN' || status == 'FULL'));
 
   factory Trip.fromJson(Map<String, dynamic> j) {
     return Trip(
@@ -52,6 +68,10 @@ class Trip {
       driverId: (j['driverId'] as num?)?.toInt(),
       driverRating: (j['driverRating'] as num?)?.toDouble(),
       driverRatingCount: (j['driverRatingCount'] as num?)?.toInt() ?? 0,
+      rideType: (j['rideType'] as String?) ?? 'SCHEDULED',
+      hasCoordinates: j['hasCoordinates'] == true,
+      routeDistanceMeters: (j['routeDistanceMeters'] as num?)?.toInt(),
+      routeDurationSeconds: (j['routeDurationSeconds'] as num?)?.toInt(),
     );
   }
 }
